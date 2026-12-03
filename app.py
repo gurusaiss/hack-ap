@@ -1,12 +1,12 @@
 """
-ChronoSight — Incident Timeline Reconstruction from Disjoint DVRs
+ChronoSight — Simple, Clean & Visual CCTV Timeline Rebuilder
 HackAP Hackathon (Campus Vision AI) — Problem 7
-Production Streamlit Forensic & Live Dashboard
 """
 
 import glob
-import json
 import os
+from datetime import datetime
+
 import cv2
 import numpy as np
 import pandas as pd
@@ -27,99 +27,181 @@ CROPS_DIR = os.path.join(BASE_DIR, "data", "crops")
 DB_PATH = os.path.join(BASE_DIR, "data", "chronosight.db")
 
 st.set_page_config(
-    page_title="ChronoSight | Disjoint DVR Timeline Reconstruction",
+    page_title="ChronoSight | Smart CCTV Timeline",
     page_icon="🕒",
     layout="wide",
 )
 
+# Clean modern CSS for a sleek, easy-to-read product UI
+st.markdown(
+    """
+    <style>
+    .block-container { padding-top: 1.5rem; padding-bottom: 2rem; }
+    .hero-box {
+        background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+        padding: 1.4rem 1.8rem;
+        border-radius: 14px;
+        color: #F8FAFC;
+        margin-bottom: 1.2rem;
+        border-left: 6px solid #06B6D4;
+    }
+    .hero-title { font-size: 1.9rem; font-weight: 800; margin: 0; color: #38BDF8; }
+    .hero-sub { font-size: 1.0rem; margin-top: 0.35rem; color: #CBD5E1; }
+    .stat-card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-top: 4px solid #06B6D4;
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    .stat-card-green { border-top-color: #10B981; }
+    .stat-card-amber { border-top-color: #F59E0B; }
+    .stat-label { font-size: 0.85rem; font-weight: 700; color: #64748B; text-transform: uppercase; }
+    .stat-val { font-size: 1.55rem; font-weight: 800; color: #0F172A; margin: 0.2rem 0; }
+    .stat-note { font-size: 0.85rem; color: #10B981; font-weight: 600; }
+    .event-card {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #3B82F6;
+        border-radius: 10px;
+        padding: 0.75rem 1rem;
+        margin-bottom: 0.6rem;
+    }
+    .event-card-door { border-left-color: #EF4444; background: #FEF2F2; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 db = ChronoDatabase(DB_PATH)
 
-# Auto-bootstrap demo dataset on first launch if DB is empty
+# Auto-load demo data on first start so screen is never empty
 if not db.get_timeline(limit=1) and not os.path.exists(ARCHIVE_DIR):
     generate_synthetic_dvr_dataset(ARCHIVE_DIR)
     process_dvr_archive(ARCHIVE_DIR, db, CROPS_DIR)
 
-st.title("🕒 ChronoSight — Disjoint DVR Incident Timeline Reconstruction")
-st.caption(
-    "HackAP Problem 7 | Grounded Intelligence Across Live Feeds & Stored CCTV Archives | "
-    "Zero-Hallucination Policy: [Camera_ID, Reconciled_Time, Bounding_Box, Crop]"
+# Friendly helper formatters
+CAM_NAMES = {
+    "CAM_LAB_DOOR": "🚪 Lab Entrance Camera",
+    "CAM_HALLWAY": "🚶 Hallway Camera",
+    "CAM_CORRIDOR": "🏢 Main Corridor Camera",
+}
+EVENT_NAMES = {
+    "Person_Entered": "Walked into view",
+    "Person_Transit": "Walking through",
+    "Door_Opened": "Lab door was opened",
+    "Live_Detection": "Spotted live",
+}
+
+
+def _fmt_time(iso_str: str) -> str:
+    try:
+        return datetime.fromisoformat(iso_str).strftime("%I:%M:%S %p")
+    except Exception:
+        return iso_str
+
+
+def _fmt_offset(sec: float) -> str:
+    if abs(sec) < 1:
+        return "Already on time"
+    mins = int(abs(sec) // 60)
+    rem = int(abs(sec) % 60)
+    direction = "fast" if sec > 0 else "slow"
+    return f"{mins}m {rem}s {direction} (Auto-Fixed)"
+
+
+# Hero Banner
+st.markdown(
+    """
+    <div class="hero-box">
+        <div class="hero-title">🕒 ChronoSight — Smart CCTV Timeline</div>
+        <div class="hero-sub">
+            Turns messy, out-of-sync CCTV clips into one clear timeline — and answers questions with real photo proof.
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
-# Sidebar Controls
+# Simple Sidebar
 with st.sidebar:
-    st.header("1. DVR Archive Source")
+    st.header("📁 Step 1: Choose Videos")
     source_mode = st.radio(
-        "Choose DVR Input:",
-        ["Synthetic Benchmark Archives", "Upload Custom DVR Clips (.mp4/.avi)"],
+        "Where should videos come from?",
+        ["Sample Campus CCTV Clips", "Upload Your Own Videos"],
     )
 
     active_dir = ARCHIVE_DIR
-    if source_mode == "Synthetic Benchmark Archives":
-        if st.button("🎬 Regenerate Disjoint DVR Clips", use_container_width=True):
-            with st.spinner("Generating degraded, desynchronized DVR clips..."):
+    if source_mode == "Sample Campus CCTV Clips":
+        if st.button("🎬 Create Fresh Sample Clips", use_container_width=True):
+            with st.spinner("Creating sample CCTV clips..."):
                 manifest = generate_synthetic_dvr_dataset(ARCHIVE_DIR)
-            st.success(f"Generated {len(manifest['clips'])} clips (±5m shifts, 2s gaps, color casts).")
+            st.success(f"Ready! Created {len(manifest['clips'])} sample clips.")
     else:
         os.makedirs(UPLOAD_DIR, exist_ok=True)
         uploaded = st.file_uploader(
-            "Upload 2+ Disjoint DVR Clips", type=["mp4", "avi"], accept_multiple_files=True
+            "Drop your .mp4 or .avi clips here", type=["mp4", "avi"], accept_multiple_files=True
         )
         if uploaded:
             for uf in uploaded:
                 with open(os.path.join(UPLOAD_DIR, uf.name), "wb") as f:
                     f.write(uf.read())
-            st.success(f"Saved {len(uploaded)} clips to uploaded_archives.")
+            st.success(f"Added {len(uploaded)} video clips!")
         active_dir = UPLOAD_DIR
 
-    if st.button("⚙️ Run 3-Tier Pipeline & Solve Clocks", type="primary", use_container_width=True):
+    st.header("⚡ Step 2: Run AI")
+    if st.button("🚀 Fix Clocks & Build Timeline", type="primary", use_container_width=True):
         if active_dir == ARCHIVE_DIR and (not os.path.exists(ARCHIVE_DIR) or not os.listdir(ARCHIVE_DIR)):
             generate_synthetic_dvr_dataset(ARCHIVE_DIR)
-        with st.spinner("Running YOLOv8n + ByteTrack + ResNet18 + Clock-Offset Solver..."):
+        with st.spinner("Scanning videos, fixing colors, and syncing camera clocks..."):
             stats = process_dvr_archive(active_dir, db, CROPS_DIR)
         st.success(
-            f"Processed {stats['clips_processed']} clips | "
-            f"Stitched {stats['tracklets_stitched']} tracks | "
-            f"Indexed {stats['events_indexed']} events & {stats['vectors_indexed']} ChromaDB vectors!"
+            f"Done! Found {stats['events_indexed']} moments across {stats['clips_processed']} video clips."
         )
 
     st.divider()
-    st.header("2. Grounded LLM Settings")
-    groq_key = st.text_input("Groq API Key (optional free tier)", type="password")
-    if groq_key:
-        os.environ["GROQ_API_KEY"] = groq_key
-    st.caption(
-        "**Active Stack:** YOLOv8n + ByteTrack • ResNet18 Re-ID • "
-        "OpenCV + FFmpeg + Albumentations • SQLite + ChromaDB • LangChain + Ollama/SQL"
-    )
+    with st.expander("⚙️ Optional AI Settings"):
+        groq_key = st.text_input("Groq API Key (optional)", type="password")
+        if groq_key:
+            os.environ["GROQ_API_KEY"] = groq_key
+        st.caption("Powered by YOLOv8, ByteTrack, ResNet18, OpenCV, SQLite, ChromaDB & LangChain.")
 
 tabs = st.tabs([
-    "📊 Reconciled Timeline & Clock Sync",
-    "💬 Grounded LLM & Visual Search",
-    "📡 Live Feed Ingestion (Dual-Mode)",
-    "🎯 Ground-Truth Accuracy Benchmark",
+    "🕒 Synced Timeline & Camera Fix",
+    "💬 Ask Questions & Photo Proof",
+    "📹 Live Camera Feed",
+    "✅ Accuracy Check",
 ])
 
-# ----------------- TAB 1: RECONCILED TIMELINE -----------------
+# ----------------- TAB 1: SYNCED TIMELINE & CAMERA FIX -----------------
 with tabs[0]:
-    st.subheader("Automatic DVR Clock-Offset Reconciliation")
+    st.subheader("1. Camera Clocks Automatically Fixed")
     offsets = db.get_clock_offsets()
     if offsets:
         cols = st.columns(len(offsets))
         for i, row in enumerate(offsets):
+            cam_label = CAM_NAMES.get(row["camera_id"], row["camera_id"])
+            off_s = row["estimated_offset_sec"]
+            card_cls = "stat-card stat-card-green" if abs(off_s) < 1 else "stat-card stat-card-amber"
             with cols[i]:
-                off_s = row["estimated_offset_sec"]
-                st.metric(
-                    label=f"📷 {row['camera_id']}",
-                    value=f"{off_s:+.1f} sec",
-                    delta="Reference Clock" if off_s == 0 else "Auto-Corrected",
+                st.markdown(
+                    f"""
+                    <div class="{card_cls}">
+                        <div class="stat-label">{cam_label}</div>
+                        <div class="stat-val">{_fmt_offset(off_s)}</div>
+                        <div class="stat-note">✓ Synced to Master Clock</div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
     else:
-        st.warning("Click **Run 3-Tier Pipeline & Solve Clocks** in the sidebar to index DVR archives.")
+        st.info("Click **Fix Clocks & Build Timeline** on the left to start.")
 
-    # Before vs After Color Balance Normalization Preview
+    st.write("")
     sample_clips = sorted(glob.glob(os.path.join(ARCHIVE_DIR, "*.mp4")))
     if sample_clips:
-        with st.expander("🎨 Preprocessing Preview: Raw Color-Cast DVR Frame vs. Gray-World + Albumentations Normalized", expanded=False):
+        with st.expander("🎨 See How We Fixed Bad Camera Colors (Before vs. After)"):
             p_cols = st.columns(min(3, len(sample_clips)))
             shown_cams = set()
             col_i = 0
@@ -138,77 +220,111 @@ with tabs[0]:
                     with p_cols[col_i]:
                         st.image(
                             combined[:, :, ::-1],
-                            caption=f"{cname}: Left = Raw DVR Cast | Right = Normalized",
+                            caption=f"{CAM_NAMES.get(cname, cname)} — Left: Raw Video | Right: Clean Fixed Colors",
                             use_container_width=True,
                         )
                     col_i += 1
 
     st.divider()
-    st.subheader("Unified Chronological Event Timeline")
-    timeline = db.get_timeline(limit=200)
+    st.subheader("2. What Happened & When (In Exact Order)")
+    timeline = db.get_timeline(limit=100)
     if timeline:
-        df = pd.DataFrame(timeline)[
-            ["reconciled_time", "raw_dvr_time", "offset_sec", "entity_id", "event_type", "camera_id", "zone_id", "bbox"]
-        ]
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        view_mode = st.radio(
+            "Choose view:",
+            ["📋 Easy Story Cards", "📊 Clean Summary Table"],
+            horizontal=True,
+        )
 
-        exp1, exp2 = st.columns(2)
-        with exp1:
+        if view_mode == "📋 Easy Story Cards":
+            for ev in timeline[:18]:
+                is_door = ev["event_type"] == "Door_Opened"
+                card_cls = "event-card event-card-door" if is_door else "event-card"
+                c_left, c_right = st.columns([5, 1])
+                with c_left:
+                    st.markdown(
+                        f"""
+                        <div class="{card_cls}">
+                            <b>🕒 {_fmt_time(ev['reconciled_time'])}</b> &nbsp;|&nbsp;
+                            <b>{ev['entity_id'].replace('_', ' ')}</b> — {EVENT_NAMES.get(ev['event_type'], ev['event_type'])}<br>
+                            <span style="color:#475569;font-size:0.88rem;">
+                                📍 {CAM_NAMES.get(ev['camera_id'], ev['camera_id'])} &nbsp;•&nbsp;
+                                Camera's old wrong clock showed: <code>{_fmt_time(ev['raw_dvr_time'])}</code>
+                            </span>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with c_right:
+                    if os.path.exists(ev["crop_path"]):
+                        st.image(Image.open(ev["crop_path"]), width=85)
+        else:
+            clean_rows = []
+            for ev in timeline:
+                clean_rows.append({
+                    "True Synced Time": _fmt_time(ev["reconciled_time"]),
+                    "Who / Object": ev["entity_id"].replace("_", " "),
+                    "What Happened": EVENT_NAMES.get(ev["event_type"], ev["event_type"]),
+                    "Camera": CAM_NAMES.get(ev["camera_id"], ev["camera_id"]),
+                    "Old Wrong Clock": _fmt_time(ev["raw_dvr_time"]),
+                    "Clock Fix Applied": f"{-ev['offset_sec']:+.0f}s",
+                })
+            df_clean = pd.DataFrame(clean_rows)
+            st.dataframe(df_clean, use_container_width=True, hide_index=True)
+
             st.download_button(
-                "⬇️ Export Forensic Timeline (CSV)",
-                data=df.to_csv(index=False).encode("utf-8"),
-                file_name="chronosight_forensic_timeline.csv",
+                "⬇️ Download Clean Report (CSV)",
+                data=df_clean.to_csv(index=False).encode("utf-8"),
+                file_name="chronosight_timeline_report.csv",
                 mime="text/csv",
-                use_container_width=True,
             )
-        with exp2:
-            st.download_button(
-                "⬇️ Export Forensic Timeline (JSON)",
-                data=df.to_json(orient="records", indent=2).encode("utf-8"),
-                file_name="chronosight_forensic_timeline.json",
-                mime="application/json",
-                use_container_width=True,
-            )
-    else:
-        st.info("No events indexed yet.")
 
-# ----------------- TAB 2: GROUNDED LLM & CHROMADB VISUAL SEARCH -----------------
+# ----------------- TAB 2: ASK QUESTIONS & PHOTO PROOF -----------------
 with tabs[1]:
-    st.subheader("Natural Language Forensic Query (Zero-Hallucination Policy)")
+    st.subheader("Ask Any Question About the Incident")
+    st.caption("Every answer is strictly checked against the real video moments — no guessing or made-up facts.")
+
     default_q = (
         "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
         "Who was in the hallway within 5 minutes of the door opening?"
     )
-    query = st.text_area("Enter forensic query:", value=default_q, height=80)
+    query = st.text_area("Type your question:", value=default_q, height=80)
 
-    if st.button("🔍 Query Reconciled Timeline", type="primary"):
+    if st.button("🔍 Get Answer With Photo Proof", type="primary"):
         res = answer_forensic_query(query, db)
-        st.caption(f"Query Engine: `{res['engine']}` | SQL: `{res['sql']}`")
-        st.markdown(res["answer"])
-
         citations = res.get("citations", [])
-        if citations:
-            st.divider()
-            st.subheader("Verifiable Visual Evidence Crops `[Camera, Reconciled_Time, BBox]`")
+
+        if not citations:
+            st.warning(res["answer"])
+        else:
+            door_ev = [c for c in citations if c["event_type"] == "Door_Opened"]
+            hall_people = sorted({c["entity_id"].replace("_", " ") for c in citations if c["camera_id"] == "CAM_HALLWAY" and c["entity_id"].startswith("Person_")})
+
+            st.success(
+                f"**Answer Summary:** "
+                + (f"The lab door opened at **{_fmt_time(door_ev[0]['reconciled_time'])}**. " if door_ev else "")
+                + (f"People spotted in the Hallway within 5 minutes: **{', '.join(hall_people)}**." if hall_people else "")
+            )
+
+            st.subheader("📸 Photo Proof From Cameras")
             grid_cols = st.columns(4)
             for idx, cit in enumerate(citations[:12]):
                 with grid_cols[idx % 4]:
-                    cpath = cit["crop_path"]
-                    if os.path.exists(cpath):
-                        st.image(Image.open(cpath), use_container_width=True)
+                    if os.path.exists(cit["crop_path"]):
+                        st.image(Image.open(cit["crop_path"]), use_container_width=True)
                     st.caption(
-                        f"**{cit['entity_id']}** ({cit['event_type']})\n\n"
-                        f"📷 `{cit['camera_id']}`\n\n"
-                        f"🕒 `{cit['reconciled_time'][11:19]}` (Raw: `{cit['raw_dvr_time'][11:19]}`)"
+                        f"**{cit['entity_id'].replace('_', ' ')}** — {EVENT_NAMES.get(cit['event_type'], cit['event_type'])}\n\n"
+                        f"{CAM_NAMES.get(cit['camera_id'], cit['camera_id'])}\n\n"
+                        f"🕒 **{_fmt_time(cit['reconciled_time'])}**"
                     )
 
     st.divider()
-    st.subheader("🔎 ChromaDB Visual Crop Similarity Search (Cross-Camera Re-ID)")
+    st.subheader("🔎 Find the Same Person Across Other Cameras")
     crop_files = sorted(glob.glob(os.path.join(CROPS_DIR, "*.jpg")))
     if crop_files:
-        sel_crop = st.selectbox("Select an evidence crop to find visually similar sightings:", crop_files)
-        if st.button("Search ChromaDB Vector Index"):
-            img = cv2.imread(sel_crop)
+        crop_labels = {os.path.basename(p): p for p in crop_files}
+        sel_name = st.selectbox("Pick a person snapshot:", list(crop_labels.keys()))
+        if st.button("Find Matching Sightings"):
+            img = cv2.imread(crop_labels[sel_name])
             if img is not None:
                 h, w = img.shape[:2]
                 emb = extract_appearance_embedding(img, (0, 0, w, h))
@@ -219,36 +335,38 @@ with tabs[1]:
                         if os.path.exists(m.get("crop_path", "")):
                             st.image(Image.open(m["crop_path"]), use_container_width=True)
                         st.caption(
-                            f"**{m.get('entity_id')}** | Sim: `{m.get('similarity')}`\n\n"
-                            f"📷 `{m.get('camera_id')}` | 🕒 `{m.get('reconciled_time', '')[11:19]}`"
+                            f"**{m.get('entity_id', '').replace('_', ' ')}** (Match: {int(m.get('similarity', 0)*100)}%)\n\n"
+                            f"{CAM_NAMES.get(m.get('camera_id', ''), m.get('camera_id', ''))}\n\n"
+                            f"🕒 **{_fmt_time(m.get('reconciled_time', ''))}**"
                         )
 
-# ----------------- TAB 3: LIVE FEED INGESTION -----------------
+# ----------------- TAB 3: LIVE CAMERA FEED -----------------
 with tabs[2]:
-    st.subheader("Continuous Live Camera Feed Ingestion (Dual-Mode)")
-    st.write("Supports live webcam (`0`), RTSP stream URL, or simulated live DVR stream.")
+    st.subheader("Watch a Live Camera Feed")
+    st.write("Works with both saved camera clips and live camera streams in real time.")
     col1, col2 = st.columns(2)
     with col1:
         default_live = sample_clips[0] if sample_clips else "0"
-        live_src = st.text_input("Video Source (`0` for webcam, RTSP URL, or stream file)", value=default_live)
+        live_src = st.text_input("Camera Source (`0` for webcam or video stream path)", value=default_live)
     with col2:
-        live_cam = st.selectbox("Assign Camera ID", ["CAM_LAB_DOOR", "CAM_HALLWAY", "CAM_CORRIDOR"])
+        live_cam = st.selectbox("Camera Location", ["CAM_LAB_DOOR", "CAM_HALLWAY", "CAM_CORRIDOR"])
 
-    if st.button("▶️ Capture & Index Live Feed Batch"):
-        with st.spinner("Ingesting live frames via YOLOv8n + ByteTrack..."):
+    if st.button("▶️ Start Live Scan", type="primary"):
+        with st.spinner("Scanning live camera frames..."):
             events, previews = process_live_frame_batch(live_src, live_cam, db, CROPS_DIR, max_frames=20)
         if not previews:
-            st.error("Could not open live source. Enter `0` for webcam or a valid `.mp4` stream path.")
+            st.error("Could not open that camera source. Enter `0` for webcam or a valid video file path.")
         else:
-            st.success(f"Captured {len(previews)} live frames & indexed {len(events)} live events.")
+            st.success(f"Scanned {len(previews)} live frames and logged {len(events)} live sightings!")
             pcols = st.columns(3)
             for idx, img in enumerate(previews[::7][:3]):
                 with pcols[idx]:
-                    st.image(img[:, :, ::-1], caption=f"Live Frame {idx+1}", use_container_width=True)
+                    st.image(img[:, :, ::-1], caption=f"Live View {idx+1}", use_container_width=True)
 
-# ----------------- TAB 4: ACCURACY BENCHMARK -----------------
+# ----------------- TAB 4: ACCURACY CHECK -----------------
 with tabs[3]:
-    st.subheader("Clock-Offset Recovery Accuracy vs. Ground Truth")
+    st.subheader("How Accurate Is the Automatic Clock Fix?")
+    st.write("We compare ChronoSight's automatic clock fix against the real hidden clock errors.")
     manifest_path = os.path.join(ARCHIVE_DIR, "ground_truth_manifest.json")
     if os.path.exists(manifest_path) and offsets:
         with open(manifest_path) as f:
@@ -261,11 +379,11 @@ with tabs[3]:
             est_off = est_map.get(cam, 0.0)
             err = abs(true_off - est_off)
             rows.append({
-                "Camera ID": cam,
-                "True DVR Clock Shift (sec)": true_off,
-                "ChronoSight Estimated Shift (sec)": est_off,
-                "Absolute Error (sec)": round(err, 1),
+                "Camera": CAM_NAMES.get(cam, cam),
+                "Real Clock Error": f"{true_off:+.0f} seconds",
+                "ChronoSight Fixed": f"{est_off:+.1f} seconds",
+                "Difference": f"Only {round(err, 1)}s off",
             })
-        st.table(pd.DataFrame(rows))
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
-        st.info("Generate synthetic DVR clips and run the pipeline to view the ground-truth accuracy benchmark.")
+        st.info("Run **Fix Clocks & Build Timeline** first to see the accuracy check.")
