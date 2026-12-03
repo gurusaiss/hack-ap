@@ -4,6 +4,7 @@ HackAP Hackathon (Campus Vision AI) — Problem 7
 """
 
 import glob
+import json
 import os
 from datetime import datetime
 
