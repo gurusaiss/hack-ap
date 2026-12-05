@@ -6,8 +6,8 @@ lapx>=0.5.0
 torch>=2.0.0
 torchvision>=0.15.0
 
-# Video Decoding & Preprocessing
-opencv-python>=4.9.0
+# Video Decoding & Preprocessing (headless for Linux cloud deploy)
+opencv-python-headless>=4.9.0
 albumentations>=1.4.0
 
 # Databases & Vectors
@@ -15,6 +15,7 @@ chromadb>=0.5.0
 
 # LLM Layer & UI
 langchain>=0.1.0
+langchain-core>=0.1.0
 langchain-community>=0.0.20
 streamlit>=1.40.0
 groq>=0.4.2

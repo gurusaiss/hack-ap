@@ -11,8 +11,22 @@ import re
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
-from langchain.prompts import PromptTemplate
-from langchain_community.llms import Ollama
+try:
+    from langchain_core.prompts import PromptTemplate
+except ImportError:
+    try:
+        from langchain.prompts import PromptTemplate
+    except ImportError:
+        class PromptTemplate:  # type: ignore
+            def __init__(self, input_variables, template):
+                self.template = template
+            def format(self, **kwargs):
+                return self.template.format(**kwargs)
+
+try:
+    from langchain_community.llms import Ollama
+except ImportError:
+    Ollama = None  # type: ignore
 
 from src.database import ChronoDatabase
 
@@ -96,6 +110,8 @@ def _deterministic_sql_router(question: str, db: ChronoDatabase) -> Tuple[str, s
 
 def _try_langchain_ollama_sql(question: str) -> Optional[str]:
     """Use LangChain + local Ollama (Llama-3) if Ollama daemon is running."""
+    if Ollama is None:
+        return None
     try:
         llm = Ollama(model="llama3", base_url="http://localhost:11434", temperature=0.0)
         prompt_text = SCHEMA_PROMPT_TEMPLATE.format(question=question)
