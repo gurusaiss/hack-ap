@@ -314,8 +314,8 @@ with tabs[1]:
                         st.image(Image.open(cit["crop_path"]), use_container_width=True)
                     st.caption(
                         f"**{cit['entity_id'].replace('_', ' ')}** — {EVENT_NAMES.get(cit['event_type'], cit['event_type'])}\n\n"
-                        f"{CAM_NAMES.get(cit['camera_id'], cit['camera_id'])}\n\n"
-                        f"🕒 **{_fmt_time(cit['reconciled_time'])}**"
+                        f"{CAM_NAMES.get(cit['camera_id'], cit['camera_id'])} (`{cit['camera_id']}`)\n\n"
+                        f"🕒 **{_fmt_time(cit['reconciled_time'])}** | Box: `{cit['bbox']}`"
                     )
 
     st.divider()

@@ -73,6 +73,12 @@ def _deterministic_sql_router(question: str, db: ChronoDatabase) -> Tuple[str, s
             return sql, f"Reconstructed unified timeline around door opening ({door_t.strftime('%H:%M:%S')} ±{win_min} min)."
 
     conditions = []
+    # Entity filter (e.g. "Person 1", "Person_01", "Person 2")
+    ent_m = re.search(r"person[_\s]*0?(\d+)", q)
+    if ent_m:
+        eid = f"Person_{int(ent_m.group(1)):02d}"
+        conditions.append(f"entity_id = '{eid}'")
+
     if "hallway" in q:
         conditions.append("camera_id = 'CAM_HALLWAY'")
     elif "lab" in q:

@@ -26,8 +26,9 @@ _ALBUMENTATIONS_PIPE = A.Compose([
 
 def parse_dvr_filename_metadata(filename: str) -> Tuple[str, Optional[datetime]]:
     """
-    Extract Camera ID and raw DVR timestamp from filenames like:
-    CAM_HALLWAY_20261205_200905_part4.mp4
+    Extract Camera ID and raw DVR timestamp from:
+    1) Filename pattern: CAM_HALLWAY_20261205_200905_part4.mp4
+    2) MP4/AVI container metadata (`creation_time`) via ffprobe
     """
     base = os.path.basename(filename)
     m = re.match(r"^([A-Za-z0-9_]+?)_(\d{8})_(\d{6})", base)
@@ -37,7 +38,26 @@ def parse_dvr_filename_metadata(filename: str) -> Tuple[str, Optional[datetime]]
         return cam_id, dt
 
     cam_match = re.match(r"^(CAM_[A-Za-z0-9_]+)", base, re.IGNORECASE)
-    cam_id = cam_match.group(1).upper() if cam_match else "CAM_UNKNOWN"
+    cam_id = cam_match.group(1).upper() if cam_match else os.path.splitext(base)[0].upper()
+
+    # Try ffprobe container creation_time metadata
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format_tags=creation_time",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                filename,
+            ],
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).decode("utf-8", errors="ignore").strip()
+        if out:
+            dt = datetime.fromisoformat(out.replace("Z", "+00:00")).replace(tzinfo=None)
+            return cam_id, dt
+    except Exception:
+        pass
+
     return cam_id, None
 
 
