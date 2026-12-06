@@ -712,75 +712,114 @@ with tabs[1]:
 
 # ----------------- TAB 3: LIVE CAMERA FEED -----------------
 with tabs[2]:
-    st.subheader("Watch a Live Camera Feed (Stream or Browser Webcam)")
-    st.write("Supports both continuous live camera streams and stored DVR archives.")
+    st.subheader("Live Video Feed Analysis (Persons, Bags & Laptops)")
+    st.write("Analyzes preloaded real-world CCTV feeds, uploaded clips, or RTSP streams with object & person counting.")
 
     live_mode = st.radio(
         "Live Input Mode:",
-        ["Stream / Video Feed Scan", "Simulated Live RTSP Replay", "Live Browser Webcam Snapshot"],
+        ["Live Video Feed Scan (Preloaded / Uploaded)", "Simulated Live RTSP Replay (All 8 Cameras)"],
         horizontal=True,
     )
     live_cam = st.selectbox("Camera Location", list(CAM_NAMES.keys()))
 
-    if live_mode == "Simulated Live RTSP Replay":
+    if live_mode == "Simulated Live RTSP Replay (All 8 Cameras)":
         if st.button("Start Simulated Live RTSP Replay", type="primary"):
-            prog = st.progress(0, text="Streaming DVR archive in simulated real time...")
+            prog = st.progress(0, text="Streaming 8-camera DVR archive in simulated real time...")
             total_logged = 0
             frames_done = 0
-            for pkt in simulate_live_replay(ARCHIVE_DIR, db, CROPS_DIR, delay_sec=0.02, max_frames_per_clip=6):
+            for pkt in simulate_live_replay(ARCHIVE_DIR, db, CROPS_DIR, delay_sec=0.02, max_frames_per_clip=4):
                 frames_done += 1
                 total_logged += len(pkt["events"])
-                prog.progress(min(100, int(frames_done * 100 / 36)), text=f"Streaming {pkt['camera_id']} frame {pkt['frame_idx']+1} | {total_logged} detections")
+                prog.progress(min(100, int(frames_done * 100 / 64)), text=f"Streaming {pkt['camera_id']} frame {pkt['frame_idx']+1} | {total_logged} detections")
             st.success(f"Simulated live RTSP replay complete: {frames_done} frames processed, {total_logged} live events indexed & offsets updated online.")
-    elif live_mode == "Stream / Video Feed Scan":
-        default_live = sample_clips[0] if sample_clips else "0"
-        live_src = st.text_input("Camera Source (`0` for local webcam or video stream/RTSP path)", value=default_live)
-        if st.button("▶️ Start Live Scan", type="primary"):
-            with st.spinner("Scanning live camera frames..."):
-                events, previews = process_live_frame_batch(live_src, live_cam, db, CROPS_DIR, max_frames=20)
-            if not previews:
-                st.error("Could not open that camera source. Enter `0` for local webcam or a valid video/RTSP stream.")
-            else:
-                st.success(f"Scanned {len(previews)} live frames and logged {len(events)} live sightings!")
-                pcols = st.columns(3)
-                for idx, img in enumerate(previews[::7][:3]):
-                    with pcols[idx]:
-                        st.image(img[:, :, ::-1], caption=f"Live Annotated View {idx+1}", width='stretch')
     else:
-        cam_photo = st.camera_input("Capture a live frame from your webcam")
-        if cam_photo is not None:
-            file_bytes = np.asarray(bytearray(cam_photo.read()), dtype=np.uint8)
-            raw = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
-            if raw is not None:
-                norm = preprocess_frame(raw)
-                detector = EntityDetector(weights="yolov8n.pt")
-                detections = detector.detect_and_track_people(norm, live_cam)
-                vis = norm.copy()
-                now_dt = datetime.now()
-                logged = []
-                for d_i, (x1, y1, x2, y2, conf, bt_id) in enumerate(detections):
-                    label = f"Live_Person_{d_i+1}"
-                    cv2.rectangle(vis, (x1, y1), (x2, y2), (16, 185, 129), 2)
-                    cv2.putText(vis, f"{label} ({conf:.2f})", (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (16, 185, 129), 2)
-                    emb = extract_appearance_embedding(norm, (x1, y1, x2, y2))
-                    crop_path = save_evidence_crop(raw, (x1, y1, x2, y2), CROPS_DIR, f"webcam_{live_cam}_{d_i}")
-                    logged.append({
-                        "reconciled_time": now_dt.isoformat(timespec="seconds"),
-                        "raw_dvr_time": now_dt.isoformat(timespec="seconds"),
-                        "offset_sec": 0.0,
-                        "entity_id": label,
-                        "event_type": "Live_Detection",
-                        "camera_id": live_cam,
-                        "zone_id": live_cam,
-                        "bbox": str((x1, y1, x2, y2)),
-                        "crop_path": crop_path,
-                        "confidence": round(float(conf), 2),
-                        "mode": "live",
-                        "embedding": emb,
-                    })
-                if logged:
-                    db.insert_events(logged)
-                st.image(vis[:, :, ::-1], caption=f"Detected {len(detections)} person(s) live on {live_cam}", width='stretch')
+        clip_map = {os.path.basename(p): p for p in sample_clips} if sample_clips else {}
+        sel_clip = st.selectbox("Select Preloaded CCTV Clip", list(clip_map.keys())) if clip_map else None
+        live_upload = st.file_uploader("Or upload a clip to scan live (.mp4 / .avi)", type=["mp4", "avi"], key="live_tab_upload")
+
+        live_src = clip_map[sel_clip] if sel_clip else ""
+        if live_upload is not None:
+            os.makedirs(UPLOAD_DIR, exist_ok=True)
+            safe_live = os.path.basename(live_upload.name).strip()
+            if safe_live and safe_live not in (".", ".."):
+                live_src = os.path.join(UPLOAD_DIR, safe_live)
+                with open(live_src, "wb") as f:
+                    f.write(live_upload.read())
+
+        if st.button("Start Live Video Scan", type="primary"):
+            if not live_src or not os.path.exists(live_src):
+                st.error("Please select a preloaded clip or upload a video file.")
+            else:
+                with st.spinner("Scanning frames for persons, bags, and laptops..."):
+                    detector = EntityDetector(weights="yolov8n.pt")
+                    cap = cv2.VideoCapture(live_src)
+                    previews = []
+                    person_max, bag_max, laptop_max = 0, 0, 0
+                    logged = []
+                    target_labels = {0: ("Person", (16, 185, 129)), 24: ("Backpack", (245, 158, 11)), 26: ("Handbag", (245, 158, 11)), 28: ("Suitcase", (245, 158, 11)), 63: ("Laptop", (6, 182, 212))}
+                    for f_i in range(18):
+                        ret, raw = cap.read()
+                        if not ret:
+                            break
+                        norm = preprocess_frame(raw)
+                        vis = norm.copy()
+                        p_cnt, b_cnt, l_cnt = 0, 0, 0
+                        if detector.yolo_model is not None:
+                            results = detector.yolo_model(norm, classes=[0, 24, 26, 28, 63], conf=0.25, verbose=False)
+                            for r in results:
+                                if r.boxes is None:
+                                    continue
+                                for b in r.boxes:
+                                    cls_id = int(b.cls[0])
+                                    conf = float(b.conf[0])
+                                    x1, y1, x2, y2 = map(int, b.xyxy[0].tolist())
+                                    lbl, color = target_labels.get(cls_id, ("Object", (59, 130, 246)))
+                                    cv2.rectangle(vis, (x1, y1), (x2, y2), color, 2)
+                                    cv2.putText(vis, f"{lbl} {conf:.2f}", (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 2)
+                                    if cls_id == 0:
+                                        p_cnt += 1
+                                        if f_i % 6 == 0:
+                                            emb = extract_appearance_embedding(norm, (x1, y1, x2, y2))
+                                            cp = save_evidence_crop(raw, (x1, y1, x2, y2), CROPS_DIR, f"live_{live_cam}_{f_i}_{p_cnt}")
+                                            now_iso = datetime.now().isoformat(timespec="seconds")
+                                            logged.append({
+                                                "reconciled_time": now_iso,
+                                                "raw_dvr_time": now_iso,
+                                                "offset_sec": 0.0,
+                                                "entity_id": f"Live_Person_{p_cnt}",
+                                                "event_type": "Live_Detection",
+                                                "camera_id": live_cam,
+                                                "zone_id": live_cam,
+                                                "bbox": str((x1, y1, x2, y2)),
+                                                "crop_path": cp,
+                                                "confidence": round(conf, 2),
+                                                "mode": "live",
+                                                "embedding": emb,
+                                            })
+                                    elif cls_id in (24, 26, 28):
+                                        b_cnt += 1
+                                    elif cls_id == 63:
+                                        l_cnt += 1
+                        person_max = max(person_max, p_cnt)
+                        bag_max = max(bag_max, b_cnt)
+                        laptop_max = max(laptop_max, l_cnt)
+                        previews.append(vis)
+                    cap.release()
+                    if logged:
+                        db.insert_events(logged)
+
+                if not previews:
+                    st.error("Could not decode frames from the selected video.")
+                else:
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Peak Persons", person_max)
+                    m2.metric("Bags / Backpacks", bag_max)
+                    m3.metric("Laptops", laptop_max)
+                    m4.metric("Frames Scanned", len(previews))
+                    pcols = st.columns(3)
+                    for idx, img in enumerate(previews[::max(1, len(previews)//3)][:3]):
+                        with pcols[idx]:
+                            st.image(img[:, :, ::-1], caption=f"Annotated Feed Frame {idx+1}", width='stretch')
 
 # ----------------- TAB 4: ACCURACY CHECK -----------------
 with tabs[3]:
