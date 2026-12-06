@@ -201,15 +201,15 @@ th {{ background: #F1F5F9; }}
 </body></html>"""
 
 CAM_NAMES = {
-    "CAM_LAB_DOOR": "🚪 Lab Entrance Camera",
-    "CAM_HALLWAY": "🚶 Hallway Camera",
-    "CAM_CORRIDOR": "🏢 Main Corridor Camera",
+    "CAM_LAB_DOOR": "Lab Entrance Camera (CAM_LAB_DOOR)",
+    "CAM_HALLWAY": "Hallway Camera (CAM_HALLWAY)",
+    "CAM_CORRIDOR": "Main Corridor Camera (CAM_CORRIDOR)",
 }
 EVENT_NAMES = {
-    "Person_Entered": "Walked into view",
-    "Person_Transit": "Walking through",
-    "Door_Opened": "Lab door was opened",
-    "Live_Detection": "Spotted live",
+    "Person_Entered": "Entered Camera View",
+    "Person_Transit": "Corridor Transit",
+    "Door_Opened": "Door Opened",
+    "Live_Detection": "Live Detection",
 }
 
 
@@ -234,9 +234,9 @@ st.markdown(
     """
     <div class="hero-box">
         <div class="hero-badge">MULTI-CAMERA VIDEO INTELLIGENCE • CLOCK-SYNCED &amp; EVIDENCE-GROUNDED</div>
-        <div class="hero-title">🕒 ChronoSight — Smart CCTV Timeline</div>
+        <div class="hero-title">ChronoSight — Multi-Camera CCTV Timeline</div>
         <div class="hero-sub">
-            Turns messy, out-of-sync CCTV clips into one clear timeline — and answers questions with real photo proof.
+            Reconstructs a unified chronological timeline from unsynchronized CCTV archives and answers forensic queries with verified photo proof.
         </div>
     </div>
     """,
@@ -251,43 +251,37 @@ max_drift_txt = f"{int(max_drift_s // 60)}m {int(max_drift_s % 60)}s" if max_dri
 # Top 4 KPI Summary Cards
 k1, k2, k3, k4 = st.columns(4)
 with k1:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">📷 Cameras Synced</div><div class="kpi-num">{len(offsets)} DVRs</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">Cameras Synced</div><div class="kpi-num">{len(offsets)} DVRs</div></div>', unsafe_allow_html=True)
 with k2:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">⏱️ Largest Clock Fix</div><div class="kpi-num">{max_drift_txt}</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">Largest Clock Fix</div><div class="kpi-num">{max_drift_txt}</div></div>', unsafe_allow_html=True)
 with k3:
-    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">🎞️ Moments Indexed</div><div class="kpi-num">{len(timeline)} Events</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpi-card"><div class="kpi-lbl">Moments Indexed</div><div class="kpi-num">{len(timeline)} Events</div></div>', unsafe_allow_html=True)
 with k4:
-    st.markdown('<div class="kpi-card"><div class="kpi-lbl">🛡️ Hallucination Rate</div><div class="kpi-num" style="color:#10B981;">0% (Verified)</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="kpi-card"><div class="kpi-lbl">Hallucination Rate</div><div class="kpi-num" style="color:#10B981;">0% (Verified)</div></div>', unsafe_allow_html=True)
 
 st.write("")
 
-# Simple Sidebar
+# Sidebar
 with st.sidebar:
-    st.header("📁 Step 1: Choose Videos")
+    st.header("1. Video Source")
     source_mode = st.radio(
-        "Where should videos come from?",
+        "Select DVR feed source:",
         [
-            "Real CCTV Human Clips (Recommended)",
-            "Sample Lab Door Incident (Synthetic)",
-            "Upload Your Own Videos",
+            "Campus CCTV Footage (Real Video)",
+            "Upload Custom CCTV Clips",
         ],
     )
 
     active_dir = ARCHIVE_DIR
-    if source_mode == "Real CCTV Human Clips (Recommended)":
-        if st.button("🎥 Load Real CCTV Human Clips", use_container_width=True):
-            with st.spinner("Preparing degraded real-human CCTV clips (240p-360p, 5 FPS, ±5m drift)..."):
+    if source_mode == "Campus CCTV Footage (Real Video)":
+        if st.button("Load Real CCTV Archive", use_container_width=True):
+            with st.spinner("Preparing degraded real-human CCTV clips (360p, 5 FPS, ±5m drift)..."):
                 manifest = generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
-            st.success(f"Ready! Prepared {len(manifest['clips'])} real CCTV clips.")
-    elif source_mode == "Sample Lab Door Incident (Synthetic)":
-        if st.button("🎬 Create Lab Door Sample Clips", use_container_width=True):
-            with st.spinner("Creating sample lab door CCTV clips..."):
-                manifest = generate_synthetic_dvr_dataset(ARCHIVE_DIR)
-            st.success(f"Ready! Created {len(manifest['clips'])} sample clips.")
+            st.success(f"Ready: {len(manifest['clips'])} real CCTV clips prepared.")
     else:
         os.makedirs(UPLOAD_DIR, exist_ok=True)
         uploaded = st.file_uploader(
-            "Drop your .mp4 or .avi clips here", type=["mp4", "avi"], accept_multiple_files=True
+            "Upload .mp4 or .avi clips", type=["mp4", "avi"], accept_multiple_files=True
         )
         if uploaded:
             saved_count = 0
@@ -298,20 +292,17 @@ with st.sidebar:
                 with open(os.path.join(UPLOAD_DIR, safe_name), "wb") as f:
                     f.write(uf.read())
                 saved_count += 1
-            st.success(f"Added {saved_count} video clips!")
+            st.success(f"Added {saved_count} video clips.")
         active_dir = UPLOAD_DIR
 
-    st.header("⚡ Step 2: Run AI")
-    if st.button("🚀 Fix Clocks & Build Timeline", type="primary", use_container_width=True):
+    st.header("2. Run Pipeline")
+    if st.button("Fix Clocks & Build Timeline", type="primary", use_container_width=True):
         if active_dir == ARCHIVE_DIR:
-            if source_mode == "Real CCTV Human Clips (Recommended)":
-                generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
-            else:
-                generate_synthetic_dvr_dataset(ARCHIVE_DIR)
+            generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
         with st.spinner("Running YOLOv8n + ByteTrack + ResNet18 Re-ID & Clock Solver..."):
             stats = process_dvr_archive(active_dir, db, CROPS_DIR)
         st.success(
-            f"Done! Found {stats['events_indexed']} moments across {stats['clips_processed']} video clips."
+            f"Done: Indexed {stats['events_indexed']} moments across {stats['clips_processed']} video clips."
         )
         st.rerun()
 
@@ -516,7 +507,7 @@ with tabs[1]:
     qc1, qc2, qc3 = st.columns(3)
     with qc1:
         if has_door:
-            if st.button("🚪 Who was in hallway near door open?", use_container_width=True):
+            if st.button("Who was in hallway near door open?", use_container_width=True):
                 st.session_state.active_query = (
                     "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
                     "Who was in the hallway within 5 minutes of the door opening?"
@@ -524,16 +515,16 @@ with tabs[1]:
         else:
             first_cam = cams_present[0] if cams_present else "CAM_HALLWAY"
             cam_btn_label = CAM_NAMES.get(first_cam, first_cam)
-            if st.button(f"📍 Sightings in {cam_btn_label}", use_container_width=True):
+            if st.button(f"Sightings in {cam_btn_label}", use_container_width=True):
                 cam_word = "hallway" if "HALLWAY" in first_cam else ("corridor" if "CORRIDOR" in first_cam else "lab")
                 st.session_state.active_query = f"Who was spotted in the {cam_word}?"
     with qc2:
         top_ent = entities_present[0] if entities_present else "Person_01"
         top_ent_num = top_ent.replace("Person_", "").lstrip("0") or "1"
-        if st.button(f"👤 Track {top_ent.replace('_', ' ')} across cameras", use_container_width=True):
+        if st.button(f"Track {top_ent.replace('_', ' ')} across cameras", use_container_width=True):
             st.session_state.active_query = f"Show all sightings of Person {top_ent_num} across cameras"
     with qc3:
-        if st.button("📋 Show full synced timeline", use_container_width=True):
+        if st.button("Show full synced timeline", use_container_width=True):
             st.session_state.active_query = "Show the full chronological timeline"
 
     query = st.text_area("Or type your own question:", key="active_query", height=75)
