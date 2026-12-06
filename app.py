@@ -403,7 +403,7 @@ with tabs[0]:
                         st.image(
                             combined[:, :, ::-1],
                             caption=f"{CAM_NAMES.get(cname, cname)} — Left: Raw Video | Right: Clean Fixed Colors",
-                            width='stretch',
+                            use_container_width=True,
                         )
                     col_i += 1
 
@@ -680,7 +680,7 @@ with tabs[1]:
             for idx, cit in enumerate(citations[:12]):
                 with grid_cols[idx % 4]:
                     if os.path.exists(cit["crop_path"]):
-                        st.image(Image.open(cit["crop_path"]), width='stretch')
+                        st.image(Image.open(cit["crop_path"]), use_container_width=True)
                     st.caption(
                         f"**{cit['entity_id'].replace('_', ' ')}** — {EVENT_NAMES.get(cit['event_type'], cit['event_type'])}\n\n"
                         f"{CAM_NAMES.get(cit['camera_id'], cit['camera_id'])} (`{cit['camera_id']}`)\n\n"
@@ -703,7 +703,7 @@ with tabs[1]:
                 for idx, m in enumerate(matches):
                     with mcols[idx % 4]:
                         if os.path.exists(m.get("crop_path", "")):
-                            st.image(Image.open(m["crop_path"]), width='stretch')
+                            st.image(Image.open(m["crop_path"]), use_container_width=True)
                         st.caption(
                             f"**{m.get('entity_id', '').replace('_', ' ')}** (Match: {int(m.get('similarity', 0)*100)}%)\n\n"
                             f"{CAM_NAMES.get(m.get('camera_id', ''), m.get('camera_id', ''))}\n\n"
@@ -819,7 +819,7 @@ with tabs[2]:
                     pcols = st.columns(3)
                     for idx, img in enumerate(previews[::max(1, len(previews)//3)][:3]):
                         with pcols[idx]:
-                            st.image(img[:, :, ::-1], caption=f"Annotated Feed Frame {idx+1}", width='stretch')
+                            st.image(img[:, :, ::-1], caption=f"Annotated Feed Frame {idx+1}", use_container_width=True)
 
 # ----------------- TAB 4: ACCURACY CHECK -----------------
 with tabs[3]:
