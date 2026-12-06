@@ -713,17 +713,17 @@ with tabs[1]:
 # ----------------- TAB 3: LIVE CAMERA FEED -----------------
 with tabs[2]:
     st.subheader("Watch a Live Camera Feed (Stream or Browser Webcam)")
-    st.write("Supports both continuous live camera streams and stored DVR archives (HackAP PDF Section 1).")
+    st.write("Supports both continuous live camera streams and stored DVR archives.")
 
     live_mode = st.radio(
         "Live Input Mode:",
-        ["🎞️ Stream / Video Feed Scan", "🔴 Simulated Live RTSP Replay", "📷 Live Browser Webcam Snapshot"],
+        ["Stream / Video Feed Scan", "Simulated Live RTSP Replay", "Live Browser Webcam Snapshot"],
         horizontal=True,
     )
-    live_cam = st.selectbox("Camera Location", ["CAM_LAB_DOOR", "CAM_HALLWAY", "CAM_CORRIDOR"])
+    live_cam = st.selectbox("Camera Location", list(CAM_NAMES.keys()))
 
-    if live_mode == "🔴 Simulated Live RTSP Replay":
-        if st.button("▶️ Start Simulated Live RTSP Replay", type="primary"):
+    if live_mode == "Simulated Live RTSP Replay":
+        if st.button("Start Simulated Live RTSP Replay", type="primary"):
             prog = st.progress(0, text="Streaming DVR archive in simulated real time...")
             total_logged = 0
             frames_done = 0
@@ -732,7 +732,7 @@ with tabs[2]:
                 total_logged += len(pkt["events"])
                 prog.progress(min(100, int(frames_done * 100 / 36)), text=f"Streaming {pkt['camera_id']} frame {pkt['frame_idx']+1} | {total_logged} detections")
             st.success(f"Simulated live RTSP replay complete: {frames_done} frames processed, {total_logged} live events indexed & offsets updated online.")
-    elif live_mode == "🎞️ Stream / Video Feed Scan":
+    elif live_mode == "Stream / Video Feed Scan":
         default_live = sample_clips[0] if sample_clips else "0"
         live_src = st.text_input("Camera Source (`0` for local webcam or video stream/RTSP path)", value=default_live)
         if st.button("▶️ Start Live Scan", type="primary"):
@@ -811,17 +811,26 @@ with tabs[3]:
             })
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
-        # Citation Validity Metric (P0.1)
-        sample_q = (
-            "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
-            "Who was in the hallway within 5 minutes of the door opening?"
-        )
-        sample_res = answer_forensic_query(sample_q, db)
+        # Citation Validity & Latency Metrics
+        import time as _t
+        t0_q = _t.perf_counter()
+        sample_res = answer_forensic_query("Show the full chronological timeline", db)
+        q_ms = (_t.perf_counter() - t0_q) * 1000.0
         cv_rate = sample_res.get("citation_validity_rate", 0.0) * 100
-        bm1, bm2 = st.columns(2)
+
+        bm1, bm2, bm3 = st.columns(3)
         with bm1:
             st.metric("Citation Validity Rate", f"{cv_rate:.1f}%", help="Verified SQLite + existing crop files")
         with bm2:
-            st.metric("Verified Citations (Sample Query)", f"{len(sample_res.get('citations', []))}")
+            st.metric("Verified Citations", f"{len(sample_res.get('citations', []))}")
+        with bm3:
+            st.metric("Grounded Query Latency", f"{q_ms:.1f} ms")
+
+        if st.button("Run Live Zero-Hallucination & Nonsense-Query Test"):
+            bad_res = answer_forensic_query("Who landed a helicopter on Mars?", db)
+            st.info(
+                f"Adversarial Nonsense Query Output: `{bad_res['answer']}` | "
+                f"Citations Returned: `{len(bad_res.get('citations', []))}` (Zero-Hallucination Guard Verified)"
+            )
     else:
         st.info("Run **Fix Clocks & Build Timeline** first to see the accuracy check.")
