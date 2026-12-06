@@ -134,11 +134,12 @@ db = ChronoDatabase(DB_PATH)
 
 # Auto-load or upgrade Real CCTV demo data whenever DB is empty or stale (<8 DVRs)
 if not db.get_timeline(limit=1) or len(db.get_clock_offsets()) < 8:
-    try:
-        generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
-    except Exception:
-        generate_synthetic_dvr_dataset(ARCHIVE_DIR)
-    process_dvr_archive(ARCHIVE_DIR, db, CROPS_DIR)
+    with st.spinner("Initializing 8-DVR real CCTV timeline..."):
+        try:
+            generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
+        except Exception:
+            generate_synthetic_dvr_dataset(ARCHIVE_DIR)
+        process_dvr_archive(ARCHIVE_DIR, db, CROPS_DIR)
 
 
 def _transcribe_audio_bytes(audio_bytes: bytes) -> str:

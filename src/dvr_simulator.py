@@ -277,18 +277,22 @@ def generate_real_cctv_dvr_dataset(
         except Exception:
             aisle_video = source_video
 
-    def _load_frames(vpath: str, max_secs: float = 45.0):
+    def _load_frames(vpath: str, max_secs: float = 40.0, sample_fps: float = 4.0):
         cap = cv2.VideoCapture(vpath)
         sfps = cap.get(cv2.CAP_PROP_FPS) or 12.0
+        step = max(1, int(round(sfps / sample_fps)))
         frames = []
-        limit = int(sfps * max_secs)
-        while len(frames) < limit:
+        idx = 0
+        max_idx = int(sfps * max_secs)
+        while idx < max_idx:
             ret, fr = cap.read()
             if not ret:
                 break
-            frames.append(cv2.resize(fr, (480, 360)))
+            if idx % step == 0:
+                frames.append(cv2.resize(fr, (480, 360)))
+            idx += 1
         cap.release()
-        return frames, sfps
+        return frames, sfps / step
 
     p_frames, p_fps = _load_frames(source_video, max_secs=45.0)
     a_frames, a_fps = _load_frames(aisle_video, max_secs=45.0)
@@ -392,4 +396,7 @@ def generate_real_cctv_dvr_dataset(
     with open(os.path.join(output_dir, "ground_truth_manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)
 
+    del p_frames, a_frames
+    import gc
+    gc.collect()
     return manifest
