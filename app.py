@@ -123,12 +123,16 @@ st.markdown(
 
 db = ChronoDatabase(DB_PATH)
 
-# Auto-load Real CCTV demo data on first start (falls back to synthetic if offline)
-if not db.get_timeline(limit=1) and not os.path.exists(ARCHIVE_DIR):
-    try:
-        generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
-    except Exception:
-        generate_synthetic_dvr_dataset(ARCHIVE_DIR)
+# Auto-load Real CCTV demo data whenever DB is empty
+if not db.get_timeline(limit=1) or not db.get_clock_offsets():
+    has_clips = os.path.exists(ARCHIVE_DIR) and any(
+        f.endswith((".mp4", ".avi")) for f in os.listdir(ARCHIVE_DIR)
+    )
+    if not has_clips:
+        try:
+            generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
+        except Exception:
+            generate_synthetic_dvr_dataset(ARCHIVE_DIR)
     process_dvr_archive(ARCHIVE_DIR, db, CROPS_DIR)
 
 
@@ -201,9 +205,14 @@ th {{ background: #F1F5F9; }}
 </body></html>"""
 
 CAM_NAMES = {
-    "CAM_LAB_DOOR": "Lab Entrance Camera (CAM_LAB_DOOR)",
-    "CAM_HALLWAY": "Hallway Camera (CAM_HALLWAY)",
-    "CAM_CORRIDOR": "Main Corridor Camera (CAM_CORRIDOR)",
+    "CAM_MAIN_GATE": "Main Gate (CAM_MAIN_GATE)",
+    "CAM_CORRIDOR": "Main Corridor (CAM_CORRIDOR)",
+    "CAM_HALLWAY": "Hallway B (CAM_HALLWAY)",
+    "CAM_LAB_DOOR": "Lab Entrance (CAM_LAB_DOOR)",
+    "CAM_STAIRWELL_N": "North Stairwell (CAM_STAIRWELL_N)",
+    "CAM_ELEVATOR": "Elevator Lobby (CAM_ELEVATOR)",
+    "CAM_SERVER_ROOM": "Server Room Wing (CAM_SERVER_ROOM)",
+    "CAM_EXIT_SOUTH": "South Exit (CAM_EXIT_SOUTH)",
 }
 EVENT_NAMES = {
     "Person_Entered": "Entered Camera View",
@@ -324,18 +333,18 @@ tabs = st.tabs([
 with tabs[0]:
     st.subheader("1. Camera Clocks Automatically Fixed")
     if offsets:
-        cols = st.columns(len(offsets))
+        cols = st.columns(min(4, len(offsets)))
         for i, row in enumerate(offsets):
             cam_label = CAM_NAMES.get(row["camera_id"], row["camera_id"])
             off_s = row["estimated_offset_sec"]
             card_cls = "stat-card stat-card-green" if abs(off_s) < 1 else "stat-card stat-card-amber"
-            with cols[i]:
+            with cols[i % 4]:
                 st.markdown(
                     f"""
-                    <div class="{card_cls}">
+                    <div class="{card_cls}" style="margin-bottom:0.75rem;">
                         <div class="stat-label">{cam_label}</div>
                         <div class="stat-val">{_fmt_offset(off_s)}</div>
-                        <div class="stat-note">✓ Synced to Master Clock</div>
+                        <div class="stat-note">Synced to Master Clock</div>
                     </div>
                     """,
                     unsafe_allow_html=True,

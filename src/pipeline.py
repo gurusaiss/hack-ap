@@ -28,9 +28,14 @@ from src.tracker_reid import (
 
 
 ZONE_MAP = {
-    "CAM_LAB_DOOR": "Lab_Entrance",
-    "CAM_HALLWAY": "Hallway_B",
+    "CAM_MAIN_GATE": "Main_Gate",
     "CAM_CORRIDOR": "Main_Corridor",
+    "CAM_HALLWAY": "Hallway_B",
+    "CAM_LAB_DOOR": "Lab_Entrance",
+    "CAM_STAIRWELL_N": "North_Stairwell",
+    "CAM_ELEVATOR": "Elevator_Lobby",
+    "CAM_SERVER_ROOM": "Server_Room_Wing",
+    "CAM_EXIT_SOUTH": "South_Exit",
 }
 
 

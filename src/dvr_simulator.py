@@ -249,9 +249,9 @@ def generate_real_cctv_dvr_dataset(
     source_video: str = "data/real_sources/people-detection.mp4",
 ) -> Dict:
     """
-    Generate a disjoint, clock-drifted, color-mismatched 3-camera DVR archive
-    from REAL human CCTV footage (HackAP Problem 7 Simulation Setup):
-    - Downscales to 480x360 @ 5 FPS
+    Generate a disjoint, clock-drifted, color-mismatched 8-camera DVR archive (16 clips)
+    from REAL human CCTV footage:
+    - Downscales to 480x360 @ 4 FPS
     - Splits into disjoint motion clips with 2-second gaps
     - Applies +-5 min clock drift + burned-in DVR OSD timestamps
     - Applies fluorescent_green vs tungsten_warm vs aged_cool color casts
@@ -263,45 +263,81 @@ def generate_real_cctv_dvr_dataset(
         if old_f.endswith(".mp4") or old_f.endswith(".avi") or old_f.endswith(".json"):
             os.remove(os.path.join(output_dir, old_f))
 
+    sources_dir = os.path.dirname(source_video) or "data/real_sources"
+    os.makedirs(sources_dir, exist_ok=True)
+    aisle_video = os.path.join(sources_dir, "store-aisle-detection.mp4")
+
     if not os.path.exists(source_video):
-        os.makedirs(os.path.dirname(source_video), exist_ok=True)
         url = "https://github.com/intel-iot-devkit/sample-videos/raw/master/people-detection.mp4"
         urllib.request.urlretrieve(url, source_video)
+    if not os.path.exists(aisle_video):
+        try:
+            url2 = "https://github.com/intel-iot-devkit/sample-videos/raw/master/store-aisle-detection.mp4"
+            urllib.request.urlretrieve(url2, aisle_video)
+        except Exception:
+            aisle_video = source_video
 
-    cap = cv2.VideoCapture(source_video)
-    src_fps = cap.get(cv2.CAP_PROP_FPS) or 12.0
-    src_frames: List[np.ndarray] = []
-    while True:
-        ret, fr = cap.read()
-        if not ret:
-            break
-        src_frames.append(cv2.resize(fr, (480, 360)))
-    cap.release()
+    def _load_frames(vpath: str, max_secs: float = 45.0):
+        cap = cv2.VideoCapture(vpath)
+        sfps = cap.get(cv2.CAP_PROP_FPS) or 12.0
+        frames = []
+        limit = int(sfps * max_secs)
+        while len(frames) < limit:
+            ret, fr = cap.read()
+            if not ret:
+                break
+            frames.append(cv2.resize(fr, (480, 360)))
+        cap.release()
+        return frames, sfps
 
-    if not src_frames:
+    p_frames, p_fps = _load_frames(source_video, max_secs=45.0)
+    a_frames, a_fps = _load_frames(aisle_video, max_secs=45.0)
+    if not p_frames:
         raise RuntimeError(f"Could not decode frames from {source_video}")
+    if not a_frames:
+        a_frames, a_fps = p_frames, p_fps
 
     base_true_time = datetime.now().replace(microsecond=0) - timedelta(minutes=15)
-    fps = 5
+    fps = 4
     true_offsets = {
+        "CAM_MAIN_GATE": -290.0,
         "CAM_CORRIDOR": 0.0,
         "CAM_HALLWAY": -275.0,
         "CAM_LAB_DOOR": 245.0,
+        "CAM_STAIRWELL_N": -140.0,
+        "CAM_ELEVATOR": 185.0,
+        "CAM_SERVER_ROOM": -85.0,
+        "CAM_EXIT_SOUTH": 280.0,
     }
     color_casts = {
+        "CAM_MAIN_GATE": "tungsten_warm",
         "CAM_CORRIDOR": "aged_cool",
         "CAM_HALLWAY": "fluorescent_green",
         "CAM_LAB_DOOR": "tungsten_warm",
+        "CAM_STAIRWELL_N": "fluorescent_green",
+        "CAM_ELEVATOR": "aged_cool",
+        "CAM_SERVER_ROOM": "fluorescent_green",
+        "CAM_EXIT_SOUTH": "tungsten_warm",
     }
 
-    # 6 disjoint clips with 2s gaps and overlapping pedestrian windows across cameras
+    # 8 cameras x 2 disjoint clips each (16 real-world CCTV clips with 2s gaps)
     clip_specs = [
-        {"cam": "CAM_CORRIDOR", "t_start": 0, "t_end": 10},
-        {"cam": "CAM_CORRIDOR", "t_start": 12, "t_end": 22},
-        {"cam": "CAM_HALLWAY", "t_start": 6, "t_end": 16},
-        {"cam": "CAM_HALLWAY", "t_start": 18, "t_end": 28},
-        {"cam": "CAM_LAB_DOOR", "t_start": 12, "t_end": 22},
-        {"cam": "CAM_LAB_DOOR", "t_start": 24, "t_end": 34},
+        {"cam": "CAM_MAIN_GATE", "t_start": 0, "t_end": 7, "src": "people"},
+        {"cam": "CAM_MAIN_GATE", "t_start": 9, "t_end": 16, "src": "people"},
+        {"cam": "CAM_CORRIDOR", "t_start": 3, "t_end": 10, "src": "people"},
+        {"cam": "CAM_CORRIDOR", "t_start": 12, "t_end": 19, "src": "people"},
+        {"cam": "CAM_HALLWAY", "t_start": 6, "t_end": 13, "src": "people"},
+        {"cam": "CAM_HALLWAY", "t_start": 15, "t_end": 22, "src": "people"},
+        {"cam": "CAM_LAB_DOOR", "t_start": 9, "t_end": 16, "src": "people"},
+        {"cam": "CAM_LAB_DOOR", "t_start": 18, "t_end": 25, "src": "people"},
+        {"cam": "CAM_STAIRWELL_N", "t_start": 12, "t_end": 19, "src": "aisle"},
+        {"cam": "CAM_STAIRWELL_N", "t_start": 21, "t_end": 28, "src": "aisle"},
+        {"cam": "CAM_ELEVATOR", "t_start": 15, "t_end": 22, "src": "aisle"},
+        {"cam": "CAM_ELEVATOR", "t_start": 24, "t_end": 31, "src": "aisle"},
+        {"cam": "CAM_SERVER_ROOM", "t_start": 18, "t_end": 25, "src": "aisle"},
+        {"cam": "CAM_SERVER_ROOM", "t_start": 27, "t_end": 34, "src": "aisle"},
+        {"cam": "CAM_EXIT_SOUTH", "t_start": 21, "t_end": 28, "src": "aisle"},
+        {"cam": "CAM_EXIT_SOUTH", "t_start": 30, "t_end": 37, "src": "aisle"},
     ]
 
     manifest_clips = []
@@ -316,20 +352,22 @@ def generate_real_cctv_dvr_dataset(
         fname = f"{cam}_{dvr_start_dt.strftime('%Y%m%d_%H%M%S')}_real_part{idx+1}.mp4"
         fpath = os.path.join(output_dir, fname)
 
+        frames_pool, pool_fps = (p_frames, p_fps) if spec["src"] == "people" else (a_frames, a_fps)
+
         writer = cv2.VideoWriter(fpath, fourcc, fps, (480, 360))
         total_frames = (t1 - t0) * fps
 
         for f_idx in range(total_frames):
             cur_true_sec = t0 + (f_idx / fps)
             cur_dvr_dt = base_true_time + timedelta(seconds=cur_true_sec + offset)
-            src_idx = min(len(src_frames) - 1, int(cur_true_sec * src_fps))
-            frame = _apply_color_cast(src_frames[src_idx], cast)
+            src_idx = min(len(frames_pool) - 1, int(cur_true_sec * pool_fps))
+            frame = _apply_color_cast(frames_pool[src_idx], cast)
 
             osd_text = f"{cam} | {cur_dvr_dt.strftime('%Y-%m-%d %H:%M:%S')}"
-            cv2.rectangle(frame, (5, 5), (305, 27), (0, 0, 0), -1)
+            cv2.rectangle(frame, (5, 5), (320, 27), (0, 0, 0), -1)
             cv2.putText(
                 frame, osd_text, (10, 21),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1,
+                cv2.FONT_HERSHEY_SIMPLEX, 0.44, (235, 235, 235), 1,
             )
             writer.write(frame)
 
@@ -348,7 +386,7 @@ def generate_real_cctv_dvr_dataset(
     manifest = {
         "base_true_time": base_true_time.isoformat(),
         "true_offsets_sec": true_offsets,
-        "source": "Real CCTV Human Footage (people-detection.mp4)",
+        "source": "Real CCTV Human Footage (8 DVRs, 16 clips)",
         "clips": manifest_clips,
     }
     with open(os.path.join(output_dir, "ground_truth_manifest.json"), "w") as f:
