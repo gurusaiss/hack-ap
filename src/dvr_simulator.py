@@ -242,3 +242,116 @@ def generate_synthetic_dvr_dataset(output_dir: str, seed: int = 42) -> Dict:
         json.dump(manifest, f, indent=2)
 
     return manifest
+
+
+def generate_real_cctv_dvr_dataset(
+    output_dir: str,
+    source_video: str = "data/real_sources/people-detection.mp4",
+) -> Dict:
+    """
+    Generate a disjoint, clock-drifted, color-mismatched 3-camera DVR archive
+    from REAL human CCTV footage (HackAP Problem 7 Simulation Setup):
+    - Downscales to 480x360 @ 5 FPS
+    - Splits into disjoint motion clips with 2-second gaps
+    - Applies +-5 min clock drift + burned-in DVR OSD timestamps
+    - Applies fluorescent_green vs tungsten_warm vs aged_cool color casts
+    """
+    import urllib.request
+
+    os.makedirs(output_dir, exist_ok=True)
+    for old_f in os.listdir(output_dir):
+        if old_f.endswith(".mp4") or old_f.endswith(".avi") or old_f.endswith(".json"):
+            os.remove(os.path.join(output_dir, old_f))
+
+    if not os.path.exists(source_video):
+        os.makedirs(os.path.dirname(source_video), exist_ok=True)
+        url = "https://github.com/intel-iot-devkit/sample-videos/raw/master/people-detection.mp4"
+        urllib.request.urlretrieve(url, source_video)
+
+    cap = cv2.VideoCapture(source_video)
+    src_fps = cap.get(cv2.CAP_PROP_FPS) or 12.0
+    src_frames: List[np.ndarray] = []
+    while True:
+        ret, fr = cap.read()
+        if not ret:
+            break
+        src_frames.append(cv2.resize(fr, (480, 360)))
+    cap.release()
+
+    if not src_frames:
+        raise RuntimeError(f"Could not decode frames from {source_video}")
+
+    base_true_time = datetime(2026, 12, 5, 20, 10, 0)
+    fps = 5
+    true_offsets = {
+        "CAM_CORRIDOR": 0.0,
+        "CAM_HALLWAY": -275.0,
+        "CAM_LAB_DOOR": 245.0,
+    }
+    color_casts = {
+        "CAM_CORRIDOR": "aged_cool",
+        "CAM_HALLWAY": "fluorescent_green",
+        "CAM_LAB_DOOR": "tungsten_warm",
+    }
+
+    # 6 disjoint clips with 2s gaps and overlapping pedestrian windows across cameras
+    clip_specs = [
+        {"cam": "CAM_CORRIDOR", "t_start": 0, "t_end": 10},
+        {"cam": "CAM_CORRIDOR", "t_start": 12, "t_end": 22},
+        {"cam": "CAM_HALLWAY", "t_start": 6, "t_end": 16},
+        {"cam": "CAM_HALLWAY", "t_start": 18, "t_end": 28},
+        {"cam": "CAM_LAB_DOOR", "t_start": 12, "t_end": 22},
+        {"cam": "CAM_LAB_DOOR", "t_start": 24, "t_end": 34},
+    ]
+
+    manifest_clips = []
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+
+    for idx, spec in enumerate(clip_specs):
+        cam = spec["cam"]
+        offset = true_offsets[cam]
+        cast = color_casts[cam]
+        t0, t1 = spec["t_start"], spec["t_end"]
+        dvr_start_dt = base_true_time + timedelta(seconds=t0 + offset)
+        fname = f"{cam}_{dvr_start_dt.strftime('%Y%m%d_%H%M%S')}_real_part{idx+1}.mp4"
+        fpath = os.path.join(output_dir, fname)
+
+        writer = cv2.VideoWriter(fpath, fourcc, fps, (480, 360))
+        total_frames = (t1 - t0) * fps
+
+        for f_idx in range(total_frames):
+            cur_true_sec = t0 + (f_idx / fps)
+            cur_dvr_dt = base_true_time + timedelta(seconds=cur_true_sec + offset)
+            src_idx = min(len(src_frames) - 1, int(cur_true_sec * src_fps))
+            frame = _apply_color_cast(src_frames[src_idx], cast)
+
+            osd_text = f"{cam} | {cur_dvr_dt.strftime('%Y-%m-%d %H:%M:%S')}"
+            cv2.rectangle(frame, (5, 5), (305, 27), (0, 0, 0), -1)
+            cv2.putText(
+                frame, osd_text, (10, 21),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.45, (235, 235, 235), 1,
+            )
+            writer.write(frame)
+
+        writer.release()
+        manifest_clips.append({
+            "filename": fname,
+            "path": fpath,
+            "camera_id": cam,
+            "dvr_start_time": dvr_start_dt.isoformat(),
+            "true_start_time": (base_true_time + timedelta(seconds=t0)).isoformat(),
+            "true_offset_sec": offset,
+            "color_cast": cast,
+            "fps": fps,
+        })
+
+    manifest = {
+        "base_true_time": base_true_time.isoformat(),
+        "true_offsets_sec": true_offsets,
+        "source": "Real CCTV Human Footage (people-detection.mp4)",
+        "clips": manifest_clips,
+    }
+    with open(os.path.join(output_dir, "ground_truth_manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+
+    return manifest

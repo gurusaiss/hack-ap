@@ -171,9 +171,20 @@ class ChronoDatabase:
         return matches
 
     def run_readonly_sql(self, sql: str) -> List[Dict]:
-        clean = sql.strip().rstrip(";")
-        if not clean.lower().startswith("select"):
+        import re
+        clean = sql.strip().rstrip(";").strip()
+        if ";" in clean:
+            raise ValueError("Multiple SQL statements are not permitted.")
+        if not re.match(r"^select\b", clean, re.I):
             raise ValueError("Only SELECT queries are permitted.")
+        if re.search(r"\b(pragma|attach|detach|sqlite_master|sqlite_schema|sqlite_temp_master|clock_offsets)\b", clean, re.I):
+            raise ValueError("Access to system or internal tables is not permitted.")
+        tables = re.findall(r"\b(?:from|join)\s+([`\"'\[]?[a-zA-Z_][a-zA-Z0-9_]*[`\"'\]]?)", clean, re.I)
+        normalized_tables = {t.strip("`\"'[]").lower() for t in tables}
+        if not normalized_tables or not normalized_tables.issubset({"events"}):
+            raise ValueError("Queries may only read from the events table.")
+        if not re.search(r"\blimit\s+\d+\b", clean, re.I):
+            clean = f"{clean} LIMIT 200"
         with self._connect() as conn:
             rows = conn.execute(clean).fetchall()
             return [dict(r) for r in rows]
