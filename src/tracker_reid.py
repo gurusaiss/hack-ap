@@ -205,6 +205,6 @@ def save_evidence_crop(
     if crop.size == 0:
         crop = raw_frame
 
-    out_path = os.path.join(crops_dir, f"{crop_name}.jpg")
+    out_path = os.path.join(crops_dir, f"{crop_name}.jpg").replace("\\", "/")
     cv2.imwrite(out_path, crop)
     return out_path

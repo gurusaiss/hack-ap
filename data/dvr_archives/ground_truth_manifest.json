@@ -1,0 +1,176 @@
+{
+  "base_true_time": "2026-12-06T12:25:27",
+  "true_offsets_sec": {
+    "CAM_MAIN_GATE": -290.0,
+    "CAM_CORRIDOR": 0.0,
+    "CAM_HALLWAY": -275.0,
+    "CAM_LAB_DOOR": 245.0,
+    "CAM_STAIRWELL_N": -140.0,
+    "CAM_ELEVATOR": 185.0,
+    "CAM_SERVER_ROOM": -85.0,
+    "CAM_EXIT_SOUTH": 280.0
+  },
+  "source": "Real CCTV Human Footage (8 DVRs, 16 clips)",
+  "clips": [
+    {
+      "filename": "CAM_MAIN_GATE_20261206_122037_real_part1.mp4",
+      "path": "data/dvr_archives\\CAM_MAIN_GATE_20261206_122037_real_part1.mp4",
+      "camera_id": "CAM_MAIN_GATE",
+      "dvr_start_time": "2026-12-06T12:20:37",
+      "true_start_time": "2026-12-06T12:25:27",
+      "true_offset_sec": -290.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_MAIN_GATE_20261206_122046_real_part2.mp4",
+      "path": "data/dvr_archives\\CAM_MAIN_GATE_20261206_122046_real_part2.mp4",
+      "camera_id": "CAM_MAIN_GATE",
+      "dvr_start_time": "2026-12-06T12:20:46",
+      "true_start_time": "2026-12-06T12:25:36",
+      "true_offset_sec": -290.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_CORRIDOR_20261206_122530_real_part3.mp4",
+      "path": "data/dvr_archives\\CAM_CORRIDOR_20261206_122530_real_part3.mp4",
+      "camera_id": "CAM_CORRIDOR",
+      "dvr_start_time": "2026-12-06T12:25:30",
+      "true_start_time": "2026-12-06T12:25:30",
+      "true_offset_sec": 0.0,
+      "color_cast": "aged_cool",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_CORRIDOR_20261206_122539_real_part4.mp4",
+      "path": "data/dvr_archives\\CAM_CORRIDOR_20261206_122539_real_part4.mp4",
+      "camera_id": "CAM_CORRIDOR",
+      "dvr_start_time": "2026-12-06T12:25:39",
+      "true_start_time": "2026-12-06T12:25:39",
+      "true_offset_sec": 0.0,
+      "color_cast": "aged_cool",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_HALLWAY_20261206_122058_real_part5.mp4",
+      "path": "data/dvr_archives\\CAM_HALLWAY_20261206_122058_real_part5.mp4",
+      "camera_id": "CAM_HALLWAY",
+      "dvr_start_time": "2026-12-06T12:20:58",
+      "true_start_time": "2026-12-06T12:25:33",
+      "true_offset_sec": -275.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_HALLWAY_20261206_122107_real_part6.mp4",
+      "path": "data/dvr_archives\\CAM_HALLWAY_20261206_122107_real_part6.mp4",
+      "camera_id": "CAM_HALLWAY",
+      "dvr_start_time": "2026-12-06T12:21:07",
+      "true_start_time": "2026-12-06T12:25:42",
+      "true_offset_sec": -275.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_LAB_DOOR_20261206_122941_real_part7.mp4",
+      "path": "data/dvr_archives\\CAM_LAB_DOOR_20261206_122941_real_part7.mp4",
+      "camera_id": "CAM_LAB_DOOR",
+      "dvr_start_time": "2026-12-06T12:29:41",
+      "true_start_time": "2026-12-06T12:25:36",
+      "true_offset_sec": 245.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_LAB_DOOR_20261206_122950_real_part8.mp4",
+      "path": "data/dvr_archives\\CAM_LAB_DOOR_20261206_122950_real_part8.mp4",
+      "camera_id": "CAM_LAB_DOOR",
+      "dvr_start_time": "2026-12-06T12:29:50",
+      "true_start_time": "2026-12-06T12:25:45",
+      "true_offset_sec": 245.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_STAIRWELL_N_20261206_122319_real_part9.mp4",
+      "path": "data/dvr_archives\\CAM_STAIRWELL_N_20261206_122319_real_part9.mp4",
+      "camera_id": "CAM_STAIRWELL_N",
+      "dvr_start_time": "2026-12-06T12:23:19",
+      "true_start_time": "2026-12-06T12:25:39",
+      "true_offset_sec": -140.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_STAIRWELL_N_20261206_122328_real_part10.mp4",
+      "path": "data/dvr_archives\\CAM_STAIRWELL_N_20261206_122328_real_part10.mp4",
+      "camera_id": "CAM_STAIRWELL_N",
+      "dvr_start_time": "2026-12-06T12:23:28",
+      "true_start_time": "2026-12-06T12:25:48",
+      "true_offset_sec": -140.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_ELEVATOR_20261206_122847_real_part11.mp4",
+      "path": "data/dvr_archives\\CAM_ELEVATOR_20261206_122847_real_part11.mp4",
+      "camera_id": "CAM_ELEVATOR",
+      "dvr_start_time": "2026-12-06T12:28:47",
+      "true_start_time": "2026-12-06T12:25:42",
+      "true_offset_sec": 185.0,
+      "color_cast": "aged_cool",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_ELEVATOR_20261206_122856_real_part12.mp4",
+      "path": "data/dvr_archives\\CAM_ELEVATOR_20261206_122856_real_part12.mp4",
+      "camera_id": "CAM_ELEVATOR",
+      "dvr_start_time": "2026-12-06T12:28:56",
+      "true_start_time": "2026-12-06T12:25:51",
+      "true_offset_sec": 185.0,
+      "color_cast": "aged_cool",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_SERVER_ROOM_20261206_122420_real_part13.mp4",
+      "path": "data/dvr_archives\\CAM_SERVER_ROOM_20261206_122420_real_part13.mp4",
+      "camera_id": "CAM_SERVER_ROOM",
+      "dvr_start_time": "2026-12-06T12:24:20",
+      "true_start_time": "2026-12-06T12:25:45",
+      "true_offset_sec": -85.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_SERVER_ROOM_20261206_122429_real_part14.mp4",
+      "path": "data/dvr_archives\\CAM_SERVER_ROOM_20261206_122429_real_part14.mp4",
+      "camera_id": "CAM_SERVER_ROOM",
+      "dvr_start_time": "2026-12-06T12:24:29",
+      "true_start_time": "2026-12-06T12:25:54",
+      "true_offset_sec": -85.0,
+      "color_cast": "fluorescent_green",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_EXIT_SOUTH_20261206_123028_real_part15.mp4",
+      "path": "data/dvr_archives\\CAM_EXIT_SOUTH_20261206_123028_real_part15.mp4",
+      "camera_id": "CAM_EXIT_SOUTH",
+      "dvr_start_time": "2026-12-06T12:30:28",
+      "true_start_time": "2026-12-06T12:25:48",
+      "true_offset_sec": 280.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    },
+    {
+      "filename": "CAM_EXIT_SOUTH_20261206_123037_real_part16.mp4",
+      "path": "data/dvr_archives\\CAM_EXIT_SOUTH_20261206_123037_real_part16.mp4",
+      "camera_id": "CAM_EXIT_SOUTH",
+      "dvr_start_time": "2026-12-06T12:30:37",
+      "true_start_time": "2026-12-06T12:25:57",
+      "true_offset_sec": 280.0,
+      "color_cast": "tungsten_warm",
+      "fps": 4
+    }
+  ]
+}
