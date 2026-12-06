@@ -17,7 +17,7 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg libgl1 libglib2.0-0
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest ruff
+        run: pip install -r requirements.txt pytest httpx fastapi uvicorn pydantic-settings pyyaml ruff
       - name: Lint with ruff
         run: ruff check src/ tests/ || true
       - name: Run unit and integration tests
