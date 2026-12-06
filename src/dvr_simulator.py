@@ -330,7 +330,7 @@ def generate_real_cctv_dvr_dataset(
         {"cam": "CAM_HALLWAY", "t_start": 15, "t_end": 22, "src": "people"},
         {"cam": "CAM_LAB_DOOR", "t_start": 9, "t_end": 16, "src": "people"},
         {"cam": "CAM_LAB_DOOR", "t_start": 18, "t_end": 25, "src": "people"},
-        {"cam": "CAM_STAIRWELL_N", "t_start": 12, "t_end": 19, "src": "aisle"},
+        {"cam": "CAM_STAIRWELL_N", "t_start": 12, "t_end": 19, "src": "people"},
         {"cam": "CAM_STAIRWELL_N", "t_start": 21, "t_end": 28, "src": "aisle"},
         {"cam": "CAM_ELEVATOR", "t_start": 15, "t_end": 22, "src": "aisle"},
         {"cam": "CAM_ELEVATOR", "t_start": 24, "t_end": 31, "src": "aisle"},
