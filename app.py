@@ -123,16 +123,12 @@ st.markdown(
 
 db = ChronoDatabase(DB_PATH)
 
-# Auto-load Real CCTV demo data whenever DB is empty
-if not db.get_timeline(limit=1) or not db.get_clock_offsets():
-    has_clips = os.path.exists(ARCHIVE_DIR) and any(
-        f.endswith((".mp4", ".avi")) for f in os.listdir(ARCHIVE_DIR)
-    )
-    if not has_clips:
-        try:
-            generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
-        except Exception:
-            generate_synthetic_dvr_dataset(ARCHIVE_DIR)
+# Auto-load or upgrade Real CCTV demo data whenever DB is empty or stale (<8 DVRs)
+if not db.get_timeline(limit=1) or len(db.get_clock_offsets()) < 8:
+    try:
+        generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
+    except Exception:
+        generate_synthetic_dvr_dataset(ARCHIVE_DIR)
     process_dvr_archive(ARCHIVE_DIR, db, CROPS_DIR)
 
 
@@ -402,16 +398,61 @@ with tabs[0]:
                     col_i += 1
 
     st.divider()
-    st.subheader("2. What Happened & When (In Exact Order)")
+    st.subheader("2. Reconciled Incident Timeline")
     if timeline:
+        f1, f2 = st.columns(2)
+        with f1:
+            cam_filter_opts = ["All Cameras"] + sorted({e["camera_id"] for e in timeline})
+            sel_cam_filter = st.selectbox("Filter by Camera", cam_filter_opts)
+        with f2:
+            ent_filter_opts = ["All Entities"] + sorted({e["entity_id"] for e in timeline})
+            sel_ent_filter = st.selectbox("Filter by Person / Entity", ent_filter_opts)
+
+        filtered_tl = [
+            e for e in timeline
+            if (sel_cam_filter == "All Cameras" or e["camera_id"] == sel_cam_filter)
+            and (sel_ent_filter == "All Entities" or e["entity_id"] == sel_ent_filter)
+        ]
+
         view_mode = st.radio(
-            "Choose view:",
-            ["📋 Easy Story Cards", "📊 Clean Summary Table"],
+            "Display Format:",
+            ["Person Journey View", "Chronological Feed", "Audit Table"],
             horizontal=True,
         )
 
-        if view_mode == "📋 Easy Story Cards":
-            for ev in timeline[:18]:
+        if view_mode == "Person Journey View":
+            by_person = {}
+            for ev in filtered_tl:
+                by_person.setdefault(ev["entity_id"], []).append(ev)
+            for eid, evs in list(by_person.items())[:10]:
+                t0 = _fmt_time(evs[0]["reconciled_time"])
+                t1 = _fmt_time(evs[-1]["reconciled_time"])
+                hops = []
+                for e in evs:
+                    c_short = e["camera_id"].replace("CAM_", "")
+                    if not hops or hops[-1][0] != c_short:
+                        hops.append((c_short, _fmt_time(e["reconciled_time"])))
+                hop_str = " → ".join([f"{c} ({t})" for c, t in hops])
+                st.markdown(
+                    f"""
+                    <div class="event-card">
+                        <b>{eid.replace('_', ' ')}</b> &nbsp;•&nbsp;
+                        <span style="color:#0284C7;font-weight:700;">{t0} – {t1}</span> &nbsp;•&nbsp;
+                        <span>{len(evs)} sightings</span><br>
+                        <span style="color:#334155;font-size:0.9rem;">Path: {hop_str}</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                thumb_cols = st.columns(min(6, len(evs)))
+                for idx, e in enumerate(evs[:6]):
+                    with thumb_cols[idx]:
+                        if os.path.exists(e["crop_path"]):
+                            st.image(Image.open(e["crop_path"]), width=90)
+                        st.caption(f"{e['camera_id'].replace('CAM_', '')} • {_fmt_time(e['reconciled_time'])}")
+
+        elif view_mode == "Chronological Feed":
+            for ev in filtered_tl[:20]:
                 is_door = ev["event_type"] == "Door_Opened"
                 card_cls = "event-card event-card-door" if is_door else "event-card"
                 c_left, c_right = st.columns([5, 1])
@@ -419,11 +460,13 @@ with tabs[0]:
                     st.markdown(
                         f"""
                         <div class="{card_cls}">
-                            <b>🕒 {_fmt_time(ev['reconciled_time'])}</b> &nbsp;|&nbsp;
-                            <b>{ev['entity_id'].replace('_', ' ')}</b> — {EVENT_NAMES.get(ev['event_type'], ev['event_type'])}<br>
-                            <span style="color:#475569;font-size:0.88rem;">
-                                📍 {CAM_NAMES.get(ev['camera_id'], ev['camera_id'])} &nbsp;•&nbsp;
-                                Camera's old wrong clock showed: <code>{_fmt_time(ev['raw_dvr_time'])}</code>
+                            <span style="background:#0F172A;color:#38BDF8;padding:2px 8px;border-radius:6px;font-weight:700;font-size:0.85rem;">{_fmt_time(ev['reconciled_time'])}</span>
+                            &nbsp;&nbsp;<b>{ev['entity_id'].replace('_', ' ')}</b> — {EVENT_NAMES.get(ev['event_type'], ev['event_type'])}<br>
+                            <span style="color:#475569;font-size:0.86rem;">
+                                Camera: <b>{CAM_NAMES.get(ev['camera_id'], ev['camera_id'])}</b> &nbsp;|&nbsp;
+                                Raw DVR Clock: <code>{_fmt_time(ev['raw_dvr_time'])}</code> &nbsp;|&nbsp;
+                                Fix: <code>{-ev['offset_sec']:+.0f}s</code> &nbsp;|&nbsp;
+                                Conf: <code>{ev.get('confidence', 0.85):.2f}</code>
                             </span>
                         </div>
                         """,
@@ -431,17 +474,19 @@ with tabs[0]:
                     )
                 with c_right:
                     if os.path.exists(ev["crop_path"]):
-                        st.image(Image.open(ev["crop_path"]), width=85)
+                        st.image(Image.open(ev["crop_path"]), width=95)
         else:
             clean_rows = []
-            for ev in timeline:
+            for ev in filtered_tl:
                 clean_rows.append({
-                    "True Synced Time": _fmt_time(ev["reconciled_time"]),
-                    "Who / Object": ev["entity_id"].replace("_", " "),
-                    "What Happened": EVENT_NAMES.get(ev["event_type"], ev["event_type"]),
+                    "Synced Time": _fmt_time(ev["reconciled_time"]),
+                    "Entity": ev["entity_id"].replace("_", " "),
+                    "Event": EVENT_NAMES.get(ev["event_type"], ev["event_type"]),
                     "Camera": CAM_NAMES.get(ev["camera_id"], ev["camera_id"]),
-                    "Old Wrong Clock": _fmt_time(ev["raw_dvr_time"]),
-                    "Clock Fix Applied": f"{-ev['offset_sec']:+.0f}s",
+                    "Raw DVR Clock": _fmt_time(ev["raw_dvr_time"]),
+                    "Clock Fix": f"{-ev['offset_sec']:+.0f}s",
+                    "Confidence": round(float(ev.get("confidence", 0.85)), 2),
+                    "BBox": ev["bbox"],
                 })
             df_clean = pd.DataFrame(clean_rows)
             st.dataframe(df_clean, use_container_width=True, hide_index=True)
