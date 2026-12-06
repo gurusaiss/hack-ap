@@ -62,60 +62,69 @@ st.markdown(
         margin-bottom: 0.45rem;
         border: 1px solid rgba(56, 189, 248, 0.35);
     }
-    .hero-title { font-size: 1.95rem; font-weight: 800; margin: 0; color: #FFFFFF; }
-    .hero-sub { font-size: 1.0rem; margin-top: 0.35rem; color: #CBD5E1; }
+    .hero-title { font-size: 2.15rem; font-weight: 800; margin: 0; color: #FFFFFF; }
+    .hero-sub { font-size: 1.1rem; margin-top: 0.4rem; color: #E2E8F0; font-weight: 500; }
+    .stTabs [data-baseweb="tab"] { font-size: 1.05rem !important; font-weight: 700 !important; }
+    h2, h3 { font-weight: 800 !important; }
+    [data-testid="stCaptionContainer"], .stCaption { font-size: 0.96rem !important; font-weight: 600 !important; }
     .kpi-card {
         background: #FFFFFF;
-        border: 1px solid #E2E8F0;
+        border: 1px solid #CBD5E1;
         border-radius: 12px;
-        padding: 0.9rem 1.1rem;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        padding: 1rem 1.2rem;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
         word-break: normal;
         overflow-wrap: break-word;
     }
-    .kpi-num { font-size: 1.5rem; font-weight: 800; color: #0F172A; }
-    .kpi-lbl { font-size: 0.82rem; font-weight: 600; color: #64748B; }
+    .kpi-num { font-size: 1.75rem; font-weight: 800; color: #0F172A; }
+    .kpi-lbl { font-size: 0.98rem; font-weight: 700; color: #1E293B; }
     .stat-card {
         background: #FFFFFF;
-        border: 1px solid #E2E8F0;
+        border: 1px solid #CBD5E1;
         border-top: 4px solid #06B6D4;
         border-radius: 12px;
-        padding: 1rem 1.2rem;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        padding: 1.05rem 1.25rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
         word-break: normal;
         overflow-wrap: break-word;
     }
     .stat-card-green { border-top-color: #10B981; }
     .stat-card-amber { border-top-color: #F59E0B; }
-    .stat-label { font-size: 0.85rem; font-weight: 700; color: #64748B; text-transform: uppercase; }
-    .stat-val { font-size: 1.45rem; font-weight: 800; color: #0F172A; margin: 0.2rem 0; }
-    .stat-note { font-size: 0.85rem; color: #10B981; font-weight: 600; }
+    .stat-label { font-size: 0.95rem; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.02em; }
+    .stat-val { font-size: 1.65rem; font-weight: 800; color: #0F172A; margin: 0.25rem 0; }
+    .stat-note { font-size: 0.95rem; color: #047857; font-weight: 700; }
     .compare-bad {
         background: #FFFBEB;
         color: #0F172A;
         border: 1px solid #FDE68A;
-        border-left: 4px solid #F59E0B;
+        border-left: 5px solid #F59E0B;
         border-radius: 10px;
-        padding: 0.85rem 1rem;
+        padding: 1rem 1.15rem;
+        font-size: 1.02rem;
+        line-height: 1.6;
     }
     .compare-good {
         background: #ECFDF5;
         color: #0F172A;
         border: 1px solid #A7F3D0;
-        border-left: 4px solid #10B981;
+        border-left: 5px solid #10B981;
         border-radius: 10px;
-        padding: 0.85rem 1rem;
+        padding: 1rem 1.15rem;
+        font-size: 1.02rem;
+        line-height: 1.6;
     }
     .event-card {
         background: #F8FAFC;
         color: #0F172A;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #3B82F6;
+        border: 1px solid #CBD5E1;
+        border-left: 5px solid #2563EB;
         border-radius: 10px;
-        padding: 0.75rem 1rem;
-        margin-bottom: 0.6rem;
+        padding: 0.95rem 1.15rem;
+        margin-bottom: 0.7rem;
+        font-size: 1.02rem;
+        line-height: 1.55;
     }
-    .event-card-door { border-left-color: #EF4444; background: #FEF2F2; color: #0F172A; }
+    .event-card-door { border-left-color: #DC2626; background: #FEF2F2; color: #0F172A; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -358,7 +367,7 @@ with tabs[0]:
                 [f"• <b>{_fmt_time(e['raw_dvr_time'])}</b> — {e['entity_id'].replace('_', ' ')} at {CAM_NAMES.get(e['camera_id'], e['camera_id'])}" for e in raw_sorted]
             )
             st.markdown(
-                f'<div class="compare-bad"><b>❌ Before (Wrong Camera Clocks — Out of Order)</b><br><span style="font-size:0.9rem;">{raw_lines}</span></div>',
+                f'<div class="compare-bad"><b style="font-size:1.08rem;">Before (Raw Drifted Clocks — Out of Order)</b><br><span style="font-size:0.98rem;font-weight:500;color:#0F172A;">{raw_lines}</span></div>',
                 unsafe_allow_html=True,
             )
         with b2:
@@ -366,7 +375,7 @@ with tabs[0]:
                 [f"• <b>{_fmt_time(e['reconciled_time'])}</b> — {e['entity_id'].replace('_', ' ')} at {CAM_NAMES.get(e['camera_id'], e['camera_id'])}" for e in rec_sorted]
             )
             st.markdown(
-                f'<div class="compare-good"><b>✅ After (ChronoSight Synced — Exact Order)</b><br><span style="font-size:0.9rem;">{rec_lines}</span></div>',
+                f'<div class="compare-good"><b style="font-size:1.08rem;">After (ChronoSight Synced — Exact Order)</b><br><span style="font-size:0.98rem;font-weight:500;color:#0F172A;">{rec_lines}</span></div>',
                 unsafe_allow_html=True,
             )
 
@@ -436,10 +445,10 @@ with tabs[0]:
                 st.markdown(
                     f"""
                     <div class="event-card">
-                        <b>{eid.replace('_', ' ')}</b> &nbsp;•&nbsp;
-                        <span style="color:#0284C7;font-weight:700;">{t0} – {t1}</span> &nbsp;•&nbsp;
-                        <span>{len(evs)} sightings</span><br>
-                        <span style="color:#334155;font-size:0.9rem;">Path: {hop_str}</span>
+                        <b style="font-size:1.08rem;">{eid.replace('_', ' ')}</b> &nbsp;•&nbsp;
+                        <span style="color:#0369A1;font-weight:800;font-size:1.04rem;">{t0} – {t1}</span> &nbsp;•&nbsp;
+                        <b style="color:#0F172A;">{len(evs)} sightings</b><br>
+                        <span style="color:#0F172A;font-size:0.98rem;font-weight:600;">Path: {hop_str}</span>
                     </div>
                     """,
                     unsafe_allow_html=True,
@@ -460,9 +469,9 @@ with tabs[0]:
                     st.markdown(
                         f"""
                         <div class="{card_cls}">
-                            <span style="background:#0F172A;color:#38BDF8;padding:2px 8px;border-radius:6px;font-weight:700;font-size:0.85rem;">{_fmt_time(ev['reconciled_time'])}</span>
-                            &nbsp;&nbsp;<b>{ev['entity_id'].replace('_', ' ')}</b> — {EVENT_NAMES.get(ev['event_type'], ev['event_type'])}<br>
-                            <span style="color:#475569;font-size:0.86rem;">
+                            <span style="background:#0F172A;color:#38BDF8;padding:3px 10px;border-radius:6px;font-weight:800;font-size:0.96rem;">{_fmt_time(ev['reconciled_time'])}</span>
+                            &nbsp;&nbsp;<b style="font-size:1.06rem;">{ev['entity_id'].replace('_', ' ')}</b> — <b>{EVENT_NAMES.get(ev['event_type'], ev['event_type'])}</b><br>
+                            <span style="color:#0F172A;font-size:0.96rem;font-weight:500;">
                                 Camera: <b>{CAM_NAMES.get(ev['camera_id'], ev['camera_id'])}</b> &nbsp;|&nbsp;
                                 Raw DVR Clock: <code>{_fmt_time(ev['raw_dvr_time'])}</code> &nbsp;|&nbsp;
                                 Fix: <code>{-ev['offset_sec']:+.0f}s</code> &nbsp;|&nbsp;
