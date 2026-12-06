@@ -29,6 +29,7 @@ except ImportError:
     Ollama = None  # type: ignore
 
 from src.database import ChronoDatabase
+from src.grounding import validate_answer_grounding
 
 
 SCHEMA_PROMPT_TEMPLATE = PromptTemplate(
@@ -102,6 +103,14 @@ def _deterministic_sql_router(question: str, db: ChronoDatabase) -> Tuple[str, s
 
     if "door" in q:
         conditions.append("event_type = 'Door_Opened'")
+
+    if not conditions:
+        timeline_intents = ("timeline", "all", "full", "chronological", "reconstruct", "summary", "events")
+        if not any(tok in q for tok in timeline_intents):
+            return (
+                "SELECT * FROM events WHERE 1 = 0 LIMIT 1",
+                "No matching forensic entities, cameras, or timeline intent found.",
+            )
 
     where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     sql = f"SELECT * FROM events {where_clause} ORDER BY reconciled_time ASC LIMIT 50"
@@ -189,10 +198,12 @@ def answer_forensic_query(question: str, db: ChronoDatabase) -> Dict:
 
     if not rows:
         return {
-            "answer": "Insufficient verified visual evidence in the indexed DVR archives to answer this query. (Zero-Hallucination Guard: No unverified claims generated.)",
+            "answer": "No evidence found.",
             "sql": sql,
             "engine": used_engine,
             "citations": [],
+            "citation_validity_rate": 1.0,
+            "unverified_claims": [],
         }
 
     door_events = [r for r in rows if r["event_type"] == "Door_Opened"]
@@ -223,9 +234,12 @@ def answer_forensic_query(question: str, db: ChronoDatabase) -> Dict:
             f"(Raw DVR: `{r['raw_dvr_time'][11:19]}`, Offset: `{r['offset_sec']:+.0f}s`, BBox: `{r['bbox']}`)"
         )
 
+    grounded = validate_answer_grounding("\n".join(lines), rows, db)
     return {
-        "answer": "\n".join(lines),
+        "answer": grounded["answer"],
         "sql": sql,
         "engine": used_engine,
-        "citations": rows,
+        "citations": grounded["verified_citations"],
+        "citation_validity_rate": grounded["citation_validity_rate"],
+        "unverified_claims": grounded["unverified_claims"],
     }

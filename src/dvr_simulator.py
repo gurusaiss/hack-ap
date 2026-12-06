@@ -281,7 +281,7 @@ def generate_real_cctv_dvr_dataset(
     if not src_frames:
         raise RuntimeError(f"Could not decode frames from {source_video}")
 
-    base_true_time = datetime(2026, 12, 5, 20, 10, 0)
+    base_true_time = datetime.now().replace(microsecond=0) - timedelta(minutes=15)
     fps = 5
     true_offsets = {
         "CAM_CORRIDOR": 0.0,

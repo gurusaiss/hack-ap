@@ -61,6 +61,54 @@ def parse_dvr_filename_metadata(filename: str) -> Tuple[str, Optional[datetime]]
     return cam_id, None
 
 
+def parse_dvr_all_timestamps(filename: str) -> dict:
+    """
+    Extract both filename timestamp and container `creation_time` metadata,
+    detecting any deliberate or accidental conflict between the two.
+    """
+    base = os.path.basename(filename)
+    cam_id = "UNKNOWN_CAM"
+    filename_dt: Optional[datetime] = None
+    metadata_dt: Optional[datetime] = None
+
+    m = re.match(r"^([A-Za-z0-9_]+?)_(\d{8})_(\d{6})", base)
+    if m:
+        cam_id = m.group(1)
+        filename_dt = datetime.strptime(f"{m.group(2)}_{m.group(3)}", "%Y%m%d_%H%M%S")
+    else:
+        cam_match = re.match(r"^(CAM_[A-Za-z0-9_]+)", base, re.IGNORECASE)
+        cam_id = cam_match.group(1).upper() if cam_match else os.path.splitext(base)[0].upper()
+
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "format_tags=creation_time",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                filename,
+            ],
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        ).decode("utf-8", errors="ignore").strip()
+        if out:
+            metadata_dt = datetime.fromisoformat(out.replace("Z", "+00:00")).replace(tzinfo=None)
+    except Exception:
+        pass
+
+    conflict_sec = 0.0
+    if filename_dt is not None and metadata_dt is not None:
+        conflict_sec = abs((metadata_dt - filename_dt).total_seconds())
+
+    selected_dt = filename_dt or metadata_dt
+    return {
+        "camera_id": cam_id,
+        "filename_dt": filename_dt,
+        "metadata_dt": metadata_dt,
+        "conflict_sec": conflict_sec,
+        "selected_dt": selected_dt,
+    }
+
+
 def ffmpeg_degrade_clip(input_path: str, output_path: str, fps: int = 5, bitrate: str = "256k") -> bool:
     """
     Optional FFmpeg helper to transcode/simulate legacy 240p-480p low-FPS H.264 DVR streams.

@@ -18,6 +18,8 @@ from PIL import Image
 
 from src.database import ChronoDatabase
 from src.dvr_simulator import generate_real_cctv_dvr_dataset, generate_synthetic_dvr_dataset
+from src.export import append_query_audit_log, build_evidence_zip_bytes
+from src.ingest_live import simulate_live_replay
 from src.pipeline import process_dvr_archive, process_live_frame_batch
 from src.preprocess import preprocess_frame
 from src.query_engine import answer_forensic_query
@@ -231,7 +233,7 @@ def _fmt_offset(sec: float) -> str:
 st.markdown(
     """
     <div class="hero-box">
-        <div class="hero-badge">HACKAP FINALE • PROBLEM 7 • ZERO HALLUCINATION</div>
+        <div class="hero-badge">MULTI-CAMERA VIDEO INTELLIGENCE • CLOCK-SYNCED &amp; EVIDENCE-GROUNDED</div>
         <div class="hero-title">🕒 ChronoSight — Smart CCTV Timeline</div>
         <div class="hero-sub">
             Turns messy, out-of-sync CCTV clips into one clear timeline — and answers questions with real photo proof.
@@ -325,7 +327,6 @@ tabs = st.tabs([
     "💬 Ask Questions & Voice Proof",
     "📹 Live Camera Feed",
     "✅ Accuracy Check",
-    "📋 Problem 7 PDF Spec",
 ])
 
 # ----------------- TAB 1: SYNCED TIMELINE & CAMERA FIX -----------------
@@ -445,7 +446,7 @@ with tabs[0]:
             df_clean = pd.DataFrame(clean_rows)
             st.dataframe(df_clean, use_container_width=True, hide_index=True)
 
-        exp1, exp2, exp3 = st.columns(3)
+        exp1, exp2, exp3, exp4 = st.columns(4)
         with exp1:
             csv_rows = [
                 {
@@ -459,7 +460,7 @@ with tabs[0]:
                 for ev in timeline
             ]
             st.download_button(
-                "⬇️ Export Timeline (CSV)",
+                "⬇️ Timeline (CSV)",
                 data=pd.DataFrame(csv_rows).to_csv(index=False).encode("utf-8"),
                 file_name="chronosight_timeline_report.csv",
                 mime="text/csv",
@@ -468,7 +469,7 @@ with tabs[0]:
         with exp2:
             html_report = _build_forensic_html_report(offsets, timeline)
             st.download_button(
-                "📄 Export Forensic Report (HTML)",
+                "📄 Forensic Report (HTML)",
                 data=html_report.encode("utf-8"),
                 file_name="chronosight_forensic_report.html",
                 mime="text/html",
@@ -477,10 +478,19 @@ with tabs[0]:
         with exp3:
             bundle = json.dumps({"offsets": offsets, "timeline": timeline}, indent=2, default=str)
             st.download_button(
-                "📦 Export Evidence Bundle (JSON)",
+                "📋 Evidence (JSON)",
                 data=bundle.encode("utf-8"),
                 file_name="chronosight_evidence_bundle.json",
                 mime="application/json",
+                use_container_width=True,
+            )
+        with exp4:
+            zip_bytes = build_evidence_zip_bytes(offsets, timeline, ARCHIVE_DIR)
+            st.download_button(
+                "📦 Evidence ZIP + SHA-256",
+                data=zip_bytes,
+                file_name="chronosight_evidence_bundle.zip",
+                mime="application/zip",
                 use_container_width=True,
             )
 
@@ -489,23 +499,39 @@ with tabs[1]:
     st.subheader("Ask Any Question About the Incident")
     st.caption("Every answer is strictly checked against real video moments — zero guessing, 100% photo proof.")
 
+    entities_present = sorted({e["entity_id"] for e in timeline if e["entity_id"].startswith("Person_")})
+    cams_present = sorted({e["camera_id"] for e in timeline})
+    has_door = any(e["event_type"] == "Door_Opened" for e in timeline)
+
+    default_q = (
+        "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
+        "Who was in the hallway within 5 minutes of the door opening?"
+        if has_door
+        else "Show the full chronological timeline"
+    )
     if "active_query" not in st.session_state:
-        st.session_state.active_query = (
-            "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
-            "Who was in the hallway within 5 minutes of the door opening?"
-        )
+        st.session_state.active_query = default_q
 
     st.write("**Quick Questions (1-Click):**")
     qc1, qc2, qc3 = st.columns(3)
     with qc1:
-        if st.button("🚪 Who was in hallway near door open?", use_container_width=True):
-            st.session_state.active_query = (
-                "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
-                "Who was in the hallway within 5 minutes of the door opening?"
-            )
+        if has_door:
+            if st.button("🚪 Who was in hallway near door open?", use_container_width=True):
+                st.session_state.active_query = (
+                    "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
+                    "Who was in the hallway within 5 minutes of the door opening?"
+                )
+        else:
+            first_cam = cams_present[0] if cams_present else "CAM_HALLWAY"
+            cam_btn_label = CAM_NAMES.get(first_cam, first_cam)
+            if st.button(f"📍 Sightings in {cam_btn_label}", use_container_width=True):
+                cam_word = "hallway" if "HALLWAY" in first_cam else ("corridor" if "CORRIDOR" in first_cam else "lab")
+                st.session_state.active_query = f"Who was spotted in the {cam_word}?"
     with qc2:
-        if st.button("👤 Track Person 1 across cameras", use_container_width=True):
-            st.session_state.active_query = "Show all sightings of Person 1 across cameras"
+        top_ent = entities_present[0] if entities_present else "Person_01"
+        top_ent_num = top_ent.replace("Person_", "").lstrip("0") or "1"
+        if st.button(f"👤 Track {top_ent.replace('_', ' ')} across cameras", use_container_width=True):
+            st.session_state.active_query = f"Show all sightings of Person {top_ent_num} across cameras"
     with qc3:
         if st.button("📋 Show full synced timeline", use_container_width=True):
             st.session_state.active_query = "Show the full chronological timeline"
@@ -530,19 +556,60 @@ with tabs[1]:
     if st.button("🔍 Get Answer With Photo Proof", type="primary"):
         res = answer_forensic_query(query, db)
         citations = res.get("citations", [])
+        append_query_audit_log(
+            log_path=os.path.join(BASE_DIR, "data", "query_audit_log.jsonl"),
+            question=query,
+            engine=res.get("engine", ""),
+            sql=res.get("sql", ""),
+            citation_count=len(citations),
+            citation_validity_rate=res.get("citation_validity_rate", 1.0),
+            answer=res.get("answer", ""),
+        )
 
         if not citations:
             st.warning(res["answer"])
         else:
             door_ev = [c for c in citations if c["event_type"] == "Door_Opened"]
-            hall_people = sorted({c["entity_id"].replace("_", " ") for c in citations if c["camera_id"] == "CAM_HALLWAY" and c["entity_id"].startswith("Person_")})
-            all_people = sorted({c["entity_id"].replace("_", " ") for c in citations if c["entity_id"].startswith("Person_")})
+            unique_people = sorted({c["entity_id"].replace("_", " ") for c in citations if not c["entity_id"].startswith("DOOR_")})
+            unique_cams = sorted({CAM_NAMES.get(c["camera_id"], c["camera_id"]) for c in citations})
+            t_start = _fmt_time(citations[0]["reconciled_time"])
+            t_end = _fmt_time(citations[-1]["reconciled_time"])
+
+            # Build per-person movement path from actual verified citations
+            paths_by_person = {}
+            for c in citations:
+                eid = c["entity_id"].replace("_", " ")
+                if eid.startswith("DOOR"):
+                    continue
+                cam_short = CAM_NAMES.get(c["camera_id"], c["camera_id"])
+                step_txt = f"{cam_short} ({_fmt_time(c['reconciled_time'])})"
+                if eid not in paths_by_person:
+                    paths_by_person[eid] = [step_txt]
+                elif paths_by_person[eid][-1].split(" (")[0] != cam_short:
+                    paths_by_person[eid].append(step_txt)
+
+            path_summary = " | ".join(
+                [f"**{p}**: {' → '.join(steps[:4])}" for p, steps in list(paths_by_person.items())[:3]]
+            )
 
             verified_summary = (
-                (f"Lab door opened at {_fmt_time(door_ev[0]['reconciled_time'])}. " if door_ev else "")
-                + (f"People spotted in Hallway: {', '.join(hall_people)}." if hall_people else f"People spotted: {', '.join(all_people)}.")
+                f"Found {len(citations)} verified video moments between {t_start} and {t_end} "
+                f"across {len(unique_cams)} camera(s). "
+                + (f"Lab door opened at {_fmt_time(door_ev[0]['reconciled_time'])}. " if door_ev else "")
+                + (f"Individuals detected: {', '.join(unique_people)}." if unique_people else "")
             )
             st.success(f"**Verified Answer:** {verified_summary}")
+            if path_summary:
+                st.info(f"**Reconstructed Movement Path:** {path_summary}")
+
+            with st.expander("📄 Detailed Grounded Breakdown & SQL Query"):
+                st.markdown(res["answer"])
+                st.caption(
+                    f"Engine: `{res.get('engine', '')}` • Citation Validity: `{res.get('citation_validity_rate', 1.0)*100:.1f}%`"
+                )
+                if res.get("sql"):
+                    st.code(res["sql"], language="sql")
+
             components.html(
                 f"""
                 <button onclick="const u = new SpeechSynthesisUtterance({json.dumps('Verified Answer. ' + verified_summary)}); window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);"
@@ -595,12 +662,22 @@ with tabs[2]:
 
     live_mode = st.radio(
         "Live Input Mode:",
-        ["🎞️ Stream / Video Feed Scan", "📷 Live Browser Webcam Snapshot"],
+        ["🎞️ Stream / Video Feed Scan", "🔴 Simulated Live RTSP Replay", "📷 Live Browser Webcam Snapshot"],
         horizontal=True,
     )
     live_cam = st.selectbox("Camera Location", ["CAM_LAB_DOOR", "CAM_HALLWAY", "CAM_CORRIDOR"])
 
-    if live_mode == "🎞️ Stream / Video Feed Scan":
+    if live_mode == "🔴 Simulated Live RTSP Replay":
+        if st.button("▶️ Start Simulated Live RTSP Replay", type="primary"):
+            prog = st.progress(0, text="Streaming DVR archive in simulated real time...")
+            total_logged = 0
+            frames_done = 0
+            for pkt in simulate_live_replay(ARCHIVE_DIR, db, CROPS_DIR, delay_sec=0.02, max_frames_per_clip=6):
+                frames_done += 1
+                total_logged += len(pkt["events"])
+                prog.progress(min(100, int(frames_done * 100 / 36)), text=f"Streaming {pkt['camera_id']} frame {pkt['frame_idx']+1} | {total_logged} detections")
+            st.success(f"Simulated live RTSP replay complete: {frames_done} frames processed, {total_logged} live events indexed & offsets updated online.")
+    elif live_mode == "🎞️ Stream / Video Feed Scan":
         default_live = sample_clips[0] if sample_clips else "0"
         live_src = st.text_input("Camera Source (`0` for local webcam or video stream/RTSP path)", value=default_live)
         if st.button("▶️ Start Live Scan", type="primary"):
@@ -678,20 +755,18 @@ with tabs[3]:
                 "Status": "✅ Accurate" if err <= 20 else "⚠️ Check",
             })
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+
+        # Citation Validity Metric (P0.1)
+        sample_q = (
+            "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
+            "Who was in the hallway within 5 minutes of the door opening?"
+        )
+        sample_res = answer_forensic_query(sample_q, db)
+        cv_rate = sample_res.get("citation_validity_rate", 0.0) * 100
+        bm1, bm2 = st.columns(2)
+        with bm1:
+            st.metric("Citation Validity Rate", f"{cv_rate:.1f}%", help="Verified SQLite + existing crop files")
+        with bm2:
+            st.metric("Verified Citations (Sample Query)", f"{len(sample_res.get('citations', []))}")
     else:
         st.info("Run **Fix Clocks & Build Timeline** first to see the accuracy check.")
-
-# ----------------- TAB 5: PROBLEM 7 PDF SPEC -----------------
-with tabs[4]:
-    st.subheader("HackAP Campus Vision AI — Problem 7 Spec-to-Solution Coverage")
-    st.write("Direct mapping between every requirement in the official HackAP PDF and ChronoSight's live implementation.")
-    spec_rows = [
-        {"PDF Requirement": "240p–480p, 3–8 FPS, H.264 & motion blur/noise", "ChronoSight Module": "src/dvr_simulator.py + src/preprocess.py", "Status": "✅ Implemented (480x360 @ 5 FPS)"},
-        {"PDF Requirement": "Both Live Feeds & Stored DVR Archives", "ChronoSight Module": "src/pipeline.py (process_dvr_archive & process_live_frame_batch)", "Status": "✅ Implemented (Archive + Live Webcam/Stream)"},
-        {"PDF Requirement": "Desynchronized DVR clocks (±5 min drift)", "ChronoSight Module": "src/clock_solver.py (solve_dvr_clock_offsets)", "Status": "✅ Implemented (Graph/Median Offset Solver)"},
-        {"PDF Requirement": "Fragmented motion clips with 2-second gaps", "ChronoSight Module": "src/clock_solver.py (cluster_within_camera_tracklets)", "Status": "✅ Implemented (Tracklet Stitching)"},
-        {"PDF Requirement": "Severe color balance mismatches (green vs warm)", "ChronoSight Module": "src/preprocess.py (LAB + Gray-World + CLAHE)", "Status": "✅ Implemented (Visual Before/After in Tab 1)"},
-        {"PDF Requirement": "Detection, Tracking & Re-ID Embeddings", "ChronoSight Module": "src/tracker_reid.py (YOLOv8n + ByteTrack + ResNet18 + ChromaDB)", "Status": "✅ Implemented (Real Human CCTV + Vector Search)"},
-        {"PDF Requirement": "Zero-Hallucination Policy [Camera, Time, BBox, Crop]", "ChronoSight Module": "src/query_engine.py + src/database.py (Read-Only SQL Guard)", "Status": "✅ Implemented (100% Evidence-Grounded + Voice)"},
-    ]
-    st.dataframe(pd.DataFrame(spec_rows), use_container_width=True, hide_index=True)

@@ -6,9 +6,18 @@ Tier 2 (Persistence & Vectors): SQLite + ChromaDB.
 
 import os
 import sqlite3
+from enum import Enum
 from typing import Dict, List, Optional
 
 import chromadb
+
+
+class EventType(str, Enum):
+    DOOR_OPEN = "DOOR_OPEN"
+    PERSON_ENTER = "PERSON_ENTER"
+    PERSON_EXIT = "PERSON_EXIT"
+    PERSON_SEEN = "PERSON_SEEN"
+    LIVE_DETECTION = "LIVE_DETECTION"
 
 
 class ChronoDatabase:
@@ -170,21 +179,46 @@ class ChronoDatabase:
             matches.append(meta)
         return matches
 
-    def run_readonly_sql(self, sql: str) -> List[Dict]:
+    def run_readonly_sql(self, sql: str, params: tuple = ()) -> List[Dict]:
         import re
+        from pathlib import Path
+
         clean = sql.strip().rstrip(";").strip()
-        if ";" in clean:
-            raise ValueError("Multiple SQL statements are not permitted.")
+        if ";" in clean or "--" in clean or "/*" in clean or "*/" in clean:
+            raise ValueError("Multiple statements or SQL comments are not permitted.")
         if not re.match(r"^select\b", clean, re.I):
             raise ValueError("Only SELECT queries are permitted.")
-        if re.search(r"\b(pragma|attach|detach|sqlite_master|sqlite_schema|sqlite_temp_master|clock_offsets)\b", clean, re.I):
-            raise ValueError("Access to system or internal tables is not permitted.")
+        if re.search(
+            r"\b(pragma|attach|detach|insert|update|delete|drop|alter|create|replace|vacuum|load_extension|"
+            r"sqlite_master|sqlite_schema|sqlite_temp_master|clock_offsets)\b",
+            clean,
+            re.I,
+        ):
+            raise ValueError("Forbidden SQL keyword or internal table.")
+
+        # Optional sqlglot AST validation when available
+        try:
+            import sqlglot
+            from sqlglot import exp
+
+            parsed = sqlglot.parse(clean, read="sqlite")
+            if len(parsed) != 1 or not isinstance(parsed[0], exp.Select):
+                raise ValueError("Only a single SELECT statement is permitted.")
+            for tbl in parsed[0].find_all(exp.Table):
+                if tbl.name.lower() != "events":
+                    raise ValueError(f"Table `{tbl.name}` is not whitelisted.")
+        except ImportError:
+            pass
+
         tables = re.findall(r"\b(?:from|join)\s+([`\"'\[]?[a-zA-Z_][a-zA-Z0-9_]*[`\"'\]]?)", clean, re.I)
         normalized_tables = {t.strip("`\"'[]").lower() for t in tables}
         if not normalized_tables or not normalized_tables.issubset({"events"}):
             raise ValueError("Queries may only read from the events table.")
         if not re.search(r"\blimit\s+\d+\b", clean, re.I):
             clean = f"{clean} LIMIT 200"
-        with self._connect() as conn:
-            rows = conn.execute(clean).fetchall()
+
+        ro_uri = f"{Path(os.path.abspath(self.db_path)).as_uri()}?mode=ro"
+        with sqlite3.connect(ro_uri, uri=True, timeout=5.0) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(clean, params).fetchall()
             return [dict(r) for r in rows]

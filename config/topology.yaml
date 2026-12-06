@@ -1,0 +1,24 @@
+cameras:
+  CAM_CORRIDOR:
+    zone: Main_Corridor
+  CAM_HALLWAY:
+    zone: Hallway_B
+  CAM_LAB_DOOR:
+    zone: Lab_Entrance
+
+edges:
+  - from: CAM_CORRIDOR
+    to: CAM_HALLWAY
+    min_sec: 0.0
+    max_sec: 20.0
+    expected_sec: 1.0
+  - from: CAM_HALLWAY
+    to: CAM_LAB_DOOR
+    min_sec: 0.0
+    max_sec: 20.0
+    expected_sec: 1.0
+  - from: CAM_CORRIDOR
+    to: CAM_LAB_DOOR
+    min_sec: 2.0
+    max_sec: 35.0
+    expected_sec: 10.0

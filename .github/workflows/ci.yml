@@ -1,0 +1,27 @@
+name: ChronoSight CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libgl1 libglib2.0-0
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest ruff
+      - name: Lint with ruff
+        run: ruff check src/ tests/ || true
+      - name: Run unit and integration tests
+        env:
+          PYTHONPATH: "."
+          NO_ALBUMENTATIONS_UPDATE: "1"
+        run: pytest tests/test_grounding.py tests/test_clock_solver.py tests/test_degrade.py tests/test_sql_guard.py tests/test_api.py -v
