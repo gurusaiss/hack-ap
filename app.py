@@ -289,7 +289,7 @@ with st.sidebar:
 
     active_dir = ARCHIVE_DIR
     if source_mode == "Campus CCTV Footage (Real Video)":
-        if st.button("Load Real CCTV Archive", use_container_width=True):
+        if st.button("Load Real CCTV Archive", width='stretch'):
             with st.spinner("Preparing degraded real-human CCTV clips (360p, 5 FPS, ±5m drift)..."):
                 manifest = generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
             st.success(f"Ready: {len(manifest['clips'])} real CCTV clips prepared.")
@@ -311,7 +311,7 @@ with st.sidebar:
         active_dir = UPLOAD_DIR
 
     st.header("2. Run Pipeline")
-    if st.button("Fix Clocks & Build Timeline", type="primary", use_container_width=True):
+    if st.button("Fix Clocks & Build Timeline", type="primary", width='stretch'):
         if active_dir == ARCHIVE_DIR:
             generate_real_cctv_dvr_dataset(ARCHIVE_DIR)
         with st.spinner("Running YOLOv8n + ByteTrack + ResNet18 Re-ID & Clock Solver..."):
@@ -403,7 +403,7 @@ with tabs[0]:
                         st.image(
                             combined[:, :, ::-1],
                             caption=f"{CAM_NAMES.get(cname, cname)} — Left: Raw Video | Right: Clean Fixed Colors",
-                            use_container_width=True,
+                            width='stretch',
                         )
                     col_i += 1
 
@@ -499,7 +499,7 @@ with tabs[0]:
                     "BBox": ev["bbox"],
                 })
             df_clean = pd.DataFrame(clean_rows)
-            st.dataframe(df_clean, use_container_width=True, hide_index=True)
+            st.dataframe(df_clean, width='stretch', hide_index=True)
 
         exp1, exp2, exp3, exp4 = st.columns(4)
         with exp1:
@@ -519,7 +519,7 @@ with tabs[0]:
                 data=pd.DataFrame(csv_rows).to_csv(index=False).encode("utf-8"),
                 file_name="chronosight_timeline_report.csv",
                 mime="text/csv",
-                use_container_width=True,
+                width='stretch',
             )
         with exp2:
             html_report = _build_forensic_html_report(offsets, timeline)
@@ -528,7 +528,7 @@ with tabs[0]:
                 data=html_report.encode("utf-8"),
                 file_name="chronosight_forensic_report.html",
                 mime="text/html",
-                use_container_width=True,
+                width='stretch',
             )
         with exp3:
             bundle = json.dumps({"offsets": offsets, "timeline": timeline}, indent=2, default=str)
@@ -537,7 +537,7 @@ with tabs[0]:
                 data=bundle.encode("utf-8"),
                 file_name="chronosight_evidence_bundle.json",
                 mime="application/json",
-                use_container_width=True,
+                width='stretch',
             )
         with exp4:
             zip_bytes = build_evidence_zip_bytes(offsets, timeline, ARCHIVE_DIR)
@@ -546,7 +546,7 @@ with tabs[0]:
                 data=zip_bytes,
                 file_name="chronosight_evidence_bundle.zip",
                 mime="application/zip",
-                use_container_width=True,
+                width='stretch',
             )
 
 # ----------------- TAB 2: ASK QUESTIONS & PHOTO PROOF -----------------
@@ -571,7 +571,7 @@ with tabs[1]:
     qc1, qc2, qc3 = st.columns(3)
     with qc1:
         if has_door:
-            if st.button("Who was in hallway near door open?", use_container_width=True):
+            if st.button("Who was in hallway near door open?", width='stretch'):
                 st.session_state.active_query = (
                     "Reconstruct the chronological timeline outside the lab between 8:00 PM and 10:00 PM. "
                     "Who was in the hallway within 5 minutes of the door opening?"
@@ -579,16 +579,16 @@ with tabs[1]:
         else:
             first_cam = cams_present[0] if cams_present else "CAM_HALLWAY"
             cam_btn_label = CAM_NAMES.get(first_cam, first_cam)
-            if st.button(f"Sightings in {cam_btn_label}", use_container_width=True):
+            if st.button(f"Sightings in {cam_btn_label}", width='stretch'):
                 cam_word = "hallway" if "HALLWAY" in first_cam else ("corridor" if "CORRIDOR" in first_cam else "lab")
                 st.session_state.active_query = f"Who was spotted in the {cam_word}?"
     with qc2:
         top_ent = entities_present[0] if entities_present else "Person_01"
         top_ent_num = top_ent.replace("Person_", "").lstrip("0") or "1"
-        if st.button(f"Track {top_ent.replace('_', ' ')} across cameras", use_container_width=True):
+        if st.button(f"Track {top_ent.replace('_', ' ')} across cameras", width='stretch'):
             st.session_state.active_query = f"Show all sightings of Person {top_ent_num} across cameras"
     with qc3:
-        if st.button("Show full synced timeline", use_container_width=True):
+        if st.button("Show full synced timeline", width='stretch'):
             st.session_state.active_query = "Show the full chronological timeline"
 
     query = st.text_area("Or type your own question:", key="active_query", height=75)
@@ -680,7 +680,7 @@ with tabs[1]:
             for idx, cit in enumerate(citations[:12]):
                 with grid_cols[idx % 4]:
                     if os.path.exists(cit["crop_path"]):
-                        st.image(Image.open(cit["crop_path"]), use_container_width=True)
+                        st.image(Image.open(cit["crop_path"]), width='stretch')
                     st.caption(
                         f"**{cit['entity_id'].replace('_', ' ')}** — {EVENT_NAMES.get(cit['event_type'], cit['event_type'])}\n\n"
                         f"{CAM_NAMES.get(cit['camera_id'], cit['camera_id'])} (`{cit['camera_id']}`)\n\n"
@@ -703,7 +703,7 @@ with tabs[1]:
                 for idx, m in enumerate(matches):
                     with mcols[idx % 4]:
                         if os.path.exists(m.get("crop_path", "")):
-                            st.image(Image.open(m["crop_path"]), use_container_width=True)
+                            st.image(Image.open(m["crop_path"]), width='stretch')
                         st.caption(
                             f"**{m.get('entity_id', '').replace('_', ' ')}** (Match: {int(m.get('similarity', 0)*100)}%)\n\n"
                             f"{CAM_NAMES.get(m.get('camera_id', ''), m.get('camera_id', ''))}\n\n"
@@ -745,7 +745,7 @@ with tabs[2]:
                 pcols = st.columns(3)
                 for idx, img in enumerate(previews[::7][:3]):
                     with pcols[idx]:
-                        st.image(img[:, :, ::-1], caption=f"Live Annotated View {idx+1}", use_container_width=True)
+                        st.image(img[:, :, ::-1], caption=f"Live Annotated View {idx+1}", width='stretch')
     else:
         cam_photo = st.camera_input("Capture a live frame from your webcam")
         if cam_photo is not None:
@@ -780,7 +780,7 @@ with tabs[2]:
                     })
                 if logged:
                     db.insert_events(logged)
-                st.image(vis[:, :, ::-1], caption=f"Detected {len(detections)} person(s) live on {live_cam}", use_container_width=True)
+                st.image(vis[:, :, ::-1], caption=f"Detected {len(detections)} person(s) live on {live_cam}", width='stretch')
 
 # ----------------- TAB 4: ACCURACY CHECK -----------------
 with tabs[3]:
@@ -809,7 +809,7 @@ with tabs[3]:
                 "Difference": f"Only {round(err, 1)}s off",
                 "Status": "✅ Accurate" if err <= 20 else "⚠️ Check",
             })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width='stretch', hide_index=True)
 
         # Citation Validity & Latency Metrics
         import time as _t
