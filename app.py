@@ -276,6 +276,11 @@ with k4:
 
 st.write("")
 
+INTRO_VIDEO = os.path.join(BASE_DIR, "data", "chronosight_intro.mp4")
+if os.path.exists(INTRO_VIDEO):
+    with st.expander("Watch 15-Second Incident Trailer (The Problem & ChronoSight Solution)", expanded=True):
+        st.video(INTRO_VIDEO)
+
 # Sidebar
 with st.sidebar:
     st.header("1. Video Source")
